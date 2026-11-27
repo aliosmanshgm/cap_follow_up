@@ -161,6 +161,59 @@ function fixture(){return{editions:{
   check('duplicate import still requires overwrite consent',()=>assert.equal(writes.length,2));
 }
 
+// Saving the CAP master should keep the linkage and CAP metadata without copying the catalog.
+{
+  let writes=0,source='local-fallback';
+  const makeLibrary=()=>{
+    const library=fixture();
+    Object.assign(library.editions.current.areas.LEG.pqs.a,{
+      area:'LEG',question:'Revised catalog question',assessmentMode:'Off-Site',
+      ce:'CE-3',ppq:false,references:'Catalog reference'
+    });
+    return library;
+  };
+  const ctx=realm({
+    rawData:[{pq:'1.001',area:'LEG'},{pq:'2.909',area:'ORG'}],
+    pqMasterData:{
+      '1.001':{alan:'LEG',soru:'Legacy question',soruTr:'Yerel çeviri',bulgu:'Finding',reviewGuidance:'Legacy guidance'},
+      '2.909':{soru:'Unmatched question'}
+    },
+    normalizePQ:v=>v,normalizeAreaKey:v=>String(v||'').toUpperCase(),
+    saveToLocalStorage(){writes++;},
+    PQRepository:{load:async()=>({source,library:makeLibrary()})}
+  });
+  run(ctx,read('js/modules/pq-linkage.js'));run(ctx,read('js/modules/pq-library.js'));
+  const persisted=pq=>plain(ctx.getPqMasterPersistenceRows(ctx.pqMasterData).find(x=>x.key===pq).data);
+  await ctx.loadIcaoPqLibrary();
+  check('cache-only enrichment keeps legacy fields and does not copy catalog data into a save',()=>{
+    assert.equal(ctx.pqMasterData['1.001'].soru,'Revised catalog question');
+    assert.equal(persisted('1.001').soru,'Legacy question');
+    assert.ok(!('tur' in persisted('1.001')));
+    assert.equal(writes,0);
+  });
+  source='firebase';
+  await ctx.loadIcaoPqLibrary(true);
+  check('a confirmed catalog removes owned fields and retains translations, findings and missing catalog fields',()=>{
+    const row=persisted('1.001');
+    for(const field of ['alan','soru','ce','tur','pqReference','ppq','pqAuthoritySource'])assert.ok(!(field in row),field);
+    assert.equal(row.pqLink.currentPqRef.pq,'1.101');
+    assert.equal(row.soruTr,'Yerel çeviri');
+    assert.equal(row.bulgu,'Finding');
+    assert.equal(row.reviewGuidance,'Legacy guidance');
+    assert.equal(persisted('2.909').soru,'Unmatched question');
+    assert.equal(writes,0);
+  });
+  ctx.pqMasterData={'1.001':persisted('1.001'),'2.909':persisted('2.909')};
+  ctx.enrichPqMasterFromPqLibrary();
+  check('existing links rehydrate saved records with the active revision and correct area',()=>{
+    assert.equal(ctx.pqMasterData['1.001'].alan,'LEG');
+    assert.equal(ctx.pqMasterData['1.001'].soru,'Revised catalog question');
+    assert.equal(ctx.pqMasterData['1.001'].tur,'Off-Site');
+    assert.equal(ctx.pqMasterData['2.909'].alan,'ORG');
+    assert.equal(persisted('2.909').soru,'Unmatched question');
+  });
+}
+
 // Reproducible workload; timings are informational, identity assertions guard regressions.
 {
   const L=linkage(),lib={editions:{},activeByArea:{}},areas=L.AREAS;

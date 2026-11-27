@@ -1,0 +1,18 @@
+CAP Follow Up RC1.4.25
+27 Kasım 2026
+
+Menüler
+
+• CAP Yönetimi → Termin & Risk ekranından yaklaşan, geciken veya hedef tarihi eksik ya da geçersiz CAP adımlarını seçin. Gecikenler için geriye dönük tarih aralığı ve tüm görünümler için alana göre gruplama vardır. Ekran PDF ve Excel çıktıları seçili durumu kullanır.
+• Analiz → EI & Değerlendirme ekranında dönem bazlı alan EI tablosunun hemen altında Alan Detayı bulunur. CAP ilerleme sayıları etkin CAP filtrelerine göre gelir. CAP Alan Özeti kendi PDF ve Excel düğmelerine sahiptir.
+• Operasyon → Raporlama Merkezi → Özel Analiz Raporu, önceki Stratejik Analiz raporunu içerir. Kapsamı, projeksiyon tarihini ve rapor notunu seçebilirsiniz. Özel rapor PDF ve Excel üretir. Rapor Paketleri görünümünde Word de kullanılabilir.
+• CAP Yönetimi → ICAO Sonuçları, Ziyaret Yönetimi → Sonuç & Rapor → ICAO Resmî Validasyon altında kayıtlı resmî Satisfactory PQ’ları açar. Liste ve çıktılar en güncel resmî Full PQ Status kaydından gelir ve CAP portföyünde yer almayan Satisfactory PQ’ları da içerir. Tek bir ziyaretin sonuçları için Ziyaret Sonuçları görünümünü seçin.
+• Arşivi geri yükleme ve silme işlemlerine Veri Yönetimi → Arşiv İşlemleri üzerinden erişilir.
+
+PQ kataloğu
+
+Yetkili oturumda katalog arka planda yüklenir. Katalog eşleşmesi ve ilgili alan Firebase üzerinden doğrulandığında denetim alanı, CE, İngilizce soru, doğrulama türü, ICAO referansı, inceleme rehberi ve PPQ değeri bu katalogdan gösterilir. Mevcut ana kayıt, uygulamadaki bir sonraki normal kayıtta bu alanların katalogdan gelen kopyalarını ayıklar. Türkçe çeviriler, CAP bulguları, sorumluluk, kaynak tarihi ve sürüm bağlantıları kendi kayıtlarında yer almaya devam eder. Katalogda karşılığı olmayan alanlar için mevcut değer korunur. Arşivler ve ziyaret kapsamı geçmişte alınan anlık görüntüleri içerir.
+
+Kurulum
+
+ZIP’i açın. cap_follow_up klasörünün içeriğini projenize kopyalayın. Uygulamayı Ctrl+F5 ile açın ve RC1.4.25 rozetini kontrol edin. Firebase Rules dosyaları RC1.4.24 ile aynıdır. Canlı ortam için bu paket dağıtıma hazır bir aday sürümdür.

@@ -2,16 +2,16 @@
     'use strict';
 
     const SHELL_VERSION='management-shell-v1.0-rc1.2';
-    const CAP_TABS=['list','upcoming','past','kanban','empty-caps','icao-closed'];
+    const CAP_TABS=['list','cap-deadlines','kanban','empty-caps'];
     const CAP_SECTIONS={
         portfolio:{order:1,icon:'📋',label:'Portföy',description:'Tüm PQ/CAP kayıtları, ilerleme ve temel sorumluluk görünümü.',primary:'list',tools:[{tab:'list',icon:'📋',label:'Tüm PQ ve CAP’ler'}]},
-        deadlines:{order:2,icon:'⏱️',label:'Termin & Risk',description:'Yaklaşan hedef tarihleri ve gecikmeye düşen CAP adımlarını yönetin.',primary:'upcoming',tools:[{tab:'upcoming',icon:'⚠️',label:'Yaklaşan'},{tab:'past',icon:'🔴',label:'Geciken'}]},
+        deadlines:{order:2,icon:'⏱️',label:'Termin & Risk',description:'Yaklaşan, geciken ve hedef tarihi eksik CAP adımlarını inceleyin.',primary:'cap-deadlines',tools:[]},
         workflow:{order:3,icon:'🗂️',label:'İş Akışı',description:'CAP adımlarını gecikme ve tarih riski odaklı Kanban görünümünde izleyin.',primary:'kanban',tools:[{tab:'kanban',icon:'🗂️',label:'Kanban'}]},
         gaps:{order:4,icon:'🧩',label:'Eksikler',description:'OLF/CAP veri eksiklerini ve eylem adımı bulunmayan PQ’ları inceleyin.',primary:'empty-caps',tools:[{tab:'empty-caps',icon:'🈳',label:'CAP Eksiklikleri'}]},
-        closure:{order:5,icon:'🏆',label:'ICAO Sonuçları',description:'ICAO tarafından resmen kapatılan PQ’ları ve kapanış durumunu izleyin.',primary:'icao-closed',tools:[{tab:'icao-closed',icon:'🏆',label:'ICAO Kapatılanlar'}]}
+        closure:{order:5,icon:'🏆',label:'ICAO Sonuçları ↗',description:'Ziyaret sonuçlarına ve kayıtlı resmî Satisfactory PQ’lara gidin.',primary:'icao-closed',tools:[]}
     };
     const TAB_TO_SECTION={};
-    Object.entries(CAP_SECTIONS).forEach(([key,cfg])=>cfg.tools.forEach(t=>TAB_TO_SECTION[t.tab]=key));
+    Object.entries(CAP_SECTIONS).forEach(([key,cfg])=>{TAB_TO_SECTION[cfg.primary]=key;});
 
     const esc=v=>typeof escapeHtml==='function'?escapeHtml(String(v??'')):String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
 
@@ -86,7 +86,9 @@
         const cfg=CAP_SECTIONS[section]||CAP_SECTIONS.portfolio;return window.openCapHubView(cfg.primary);
     };
     window.openCapHubView=function(tabId){
-        if(!CAP_TABS.includes(tabId))return false;const ok=typeof switchTab==='function'?switchTab(tabId):false;if(ok)window.syncCapHubNavigation(tabId);return ok;
+        const legacyRoutes=['upcoming','past','icao-closed'];
+        if(!CAP_TABS.includes(tabId)&&!legacyRoutes.includes(tabId))return false;
+        return typeof switchTab==='function'?switchTab(tabId):false;
     };
     window.syncCapHubNavigation=function(activeTab){
         const hubBtn=document.getElementById('btn-tab-cap-hub');

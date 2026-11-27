@@ -117,8 +117,11 @@
             if(note)note.textContent='PQ veri tabanı yüklenemedi; yerel cache kullanılıyor. '+(err.message||err);
         }
         pqDbLoaded=true;pqDbPqLists=new WeakMap();
-        refreshCapPqLinkage({persist:true,silent:true});
-        if(typeof window.enrichPqMasterFromPqLibrary==='function')window.enrichPqMasterFromPqLibrary();
+        refreshCapPqLinkage({persist:false,silent:true});
+        const updated=window.enrichPqMasterFromPqLibrary();
+        if(updated&&typeof refreshAllFilters==='function'&&typeof render==='function'){
+            requestAnimationFrame(()=>{refreshAllFilters();render();});
+        }
         const tab=document.getElementById('tab-pq-library');
         if(tab&&tab.classList.contains('active'))renderIcaoPqLibraryModule();
         if(typeof window.renderManagementFlow==='function')window.renderManagementFlow();
@@ -503,7 +506,7 @@
     window.renderPqDbLinkage=renderPqDbLinkage;
     async function rebuildPqLinkageIndex(){
         if(!window.PQRepository||typeof window.PQRepository.rebuildLinkageIndex!=='function')return alert('PQ linkage repository servisi yüklenemedi.');
-        try{showLoading('CAP ↔ PQ bağlantı indeksi oluşturuluyor...','Tüm PQ sürümleri ve amendment kayıtları işleniyor.');const result=await window.PQRepository.rebuildLinkageIndex({onProgress:p=>{try{setLoadingMessage('CAP ↔ PQ bağlantı indeksi oluşturuluyor...',p.message||'');}catch(_){}}});icaoPqLibrary=pqDbNormalizeLibrary(result.library);refreshCapPqLinkage({persist:true,silent:true});renderIcaoPqLibraryModule();showAppRuntimeToast(`${result.pqCount} PQ instance / ${result.conceptCount} concept bağlantısı güncellendi.`,'success');}catch(err){console.error(err);alert('PQ bağlantı indeksi oluşturulamadı: '+(err.message||err));}finally{hideLoading();}
+        try{showLoading('CAP ↔ PQ bağlantı indeksi oluşturuluyor...','Tüm PQ sürümleri ve amendment kayıtları işleniyor.');const result=await window.PQRepository.rebuildLinkageIndex({onProgress:p=>{try{setLoadingMessage('CAP ↔ PQ bağlantı indeksi oluşturuluyor...',p.message||'');}catch(_){}}});icaoPqLibrary=pqDbNormalizeLibrary(result.library);refreshCapPqLinkage({persist:false,silent:true});window.enrichPqMasterFromPqLibrary();saveToLocalStorage();renderIcaoPqLibraryModule();showAppRuntimeToast(`${result.pqCount} PQ instance / ${result.conceptCount} concept bağlantısı güncellendi.`,'success');}catch(err){console.error(err);alert('PQ bağlantı indeksi oluşturulamadı: '+(err.message||err));}finally{hideLoading();}
     }
     window.rebuildPqLinkageIndex=rebuildPqLinkageIndex;
 
@@ -528,6 +531,8 @@
     }
     function refreshCapPqLinkage(options={}){
         if(!window.PQLinkage||typeof window.PQLinkage.linkCapData!=='function'||!icaoPqLibrary)return null;
+        if(!Object.keys(icaoPqLibrary.editions||{}).length)return null;
+        window.restorePqMasterAreas();
         const result=window.PQLinkage.linkCapData(rawData,pqMasterData,icaoPqLibrary);window.currentCapPqLinkageSummary=result;
         if(options.persist!==false){try{saveToLocalStorage();}catch(_){}}
         if(!options.silent&&typeof showAppRuntimeToast==='function')showAppRuntimeToast(`CAP↔PQ: ${result.linked} bağlı · ${result.unmatched} eşleşmeyen · ${result.renumbered} numarası değişen`,'success');
@@ -535,42 +540,89 @@
     }
     window.refreshCapPqLinkage=refreshCapPqLinkage;
 
-    function findPqLibraryReference(pq,area){
+    function findPqLibraryReference(pq,area,options={}){
         pq=normalizePQ(pq||'');area=normalizeAreaKey(area||'');if(!pq)return null;
         if(window.PQLinkage&&area){
             const master=(pqMasterData||{})[pq]||{},link=window.PQLinkage.resolveCapReference(icaoPqLibrary,pq,area,master.pqLink||null);
+            if(options.requireUnambiguous&&link?.status==='ambiguous')return null;
             if(link&&link.currentPqRef&&link.currentPqRef.instanceId){const hit=pqDbFindInstanceById(link.currentPqRef.instanceId);if(hit)return{...hit,linkage:link,sourceRef:link.sourcePqRef||null};}
         }
         const eds=pqDbEditionEntries();let ordered=eds;if(area){const active=pqDbActiveAreaRecord(area);if(active)ordered=[...eds.filter(e=>e.key===active.editionKey),...eds.filter(e=>e.key!==active.editionKey)];}else{const legacy=pqDbActiveEdition();if(legacy)ordered=[...eds.filter(e=>e.key===legacy),...eds.filter(e=>e.key!==legacy)];}for(const e of ordered){const areas=pqDbAreaEntries(e).filter(a=>!area||a.area===area);for(const a of areas){const rec=(a.pqs||{})[pqDbSafeKey(pq)]||pqDbPqList(a).find(x=>x.pq===pq);if(rec)return{edition:e,areaData:a,pq:rec};}}return null;
     }
     window.findPqLibraryReference=findPqLibraryReference;
+    // Runtime overlays travel with shallow CAP-import copies but are never sent to Firebase.
+    const pqCatalogOverlay=Symbol('pqCatalogOverlay');
+    const inferredPqArea=Symbol('inferredPqArea');
+
+    window.restorePqMasterAreas=function(){
+        const capAreas=new Map();
+        for(const row of rawData||[]){
+            const pq=normalizePQ(row?.pq||'');
+            if(!pq)continue;
+            if(!pqMasterData[pq])pqMasterData[pq]={};
+            if(row.area&&!capAreas.has(pq))capAreas.set(pq,normalizeAreaKey(row.area));
+        }
+        for(const [pq,master] of Object.entries(pqMasterData||{})){
+            if(!master||master.alan)continue;
+            const linkedArea=master.pqLink?.sourcePqRef?.area||master.currentPqRef?.area;
+            const area=linkedArea||capAreas.get(pq)||(typeof inferAreaFromPqNumber==='function'?inferAreaFromPqNumber(pq):'');
+            if(area){master.alan=area;master[inferredPqArea]=area;}
+        }
+    };
+
+    window.getPqMasterPersistenceRows=function(masterMap){
+        return Object.entries(masterMap||{}).map(([key,master])=>{
+            const overlay=master?.[pqCatalogOverlay]||{};
+            const data={};
+            for(const [field,value] of Object.entries(master||{})){
+                const entry=overlay[field];
+                const catalogValue=Object.hasOwn(overlay,field)&&value===entry.value;
+                if(catalogValue&&pqDbLastSource==='firebase')continue;
+                const stored=catalogValue?entry.fallback:value;
+                if(stored===undefined||(field==='alan'&&stored===master[inferredPqArea]))continue;
+                data[field]=stored;
+            }
+            return {key,data};
+        });
+    };
+
     window.enrichPqMasterFromPqLibrary=function(){
         let updated=0;
-        try{
-            // pqMasterData bir kaynak değil, kaynakların birleşik görünümüdür. Legacy Excel olmadan da
-            // CAP Word içindeki PQ'lar PQ Word / PQ DB metadata'sıyla zenginleştirilebilmelidir.
-            const candidatePqs=new Set(Object.keys(pqMasterData||{}));
-            try{(rawData||[]).forEach(r=>{const pq=normalizePQ((r||{}).pq||'');if(pq)candidatePqs.add(pq);});}catch(_){}
-            candidatePqs.forEach(pq=>{if(!pqMasterData[pq])pqMasterData[pq]={};});
-            candidatePqs.forEach(pq=>{
-                const m=pqMasterData[pq]||{},ref=findPqLibraryReference(pq,m.alan||'');
-                if(!ref||!ref.pq)return;
-                const p=ref.pq,a=ref.areaData||{};
-                const area=String(p.area||a.area||m.alan||'').trim().toUpperCase();
-                if(area)m.alan=area;
-                if(p.ce||p.sspComponent)m.ce=p.ce||p.sspComponent;
-                if(p.question)m.soru=p.question;
-                if(p.assessmentMode)m.tur=p.assessmentMode;
-                m.pqReference=p.references||m.pqReference||'';
-                m.reviewGuidance=p.guidance||m.reviewGuidance||'';
-                m.ppq=!!p.ppq;
-                m.pqAuthoritySource='pq_word_library';
-                m.pqInstanceId=p.instanceId||m.pqInstanceId||'';
-                m.pqConceptId=p.conceptId||m.pqConceptId||'';
-                updated++;
-            });
-        }catch(err){console.warn('PQ Master, PQ Word verisiyle zenginleştirilemedi:',err);}
-        try{if(typeof window.applyResponsibilityRegistryToMaster==='function')window.applyResponsibilityRegistryToMaster();}catch(err){console.warn('Sorumluluk registry master görünümüne uygulanamadı:',err);}
+        window.restorePqMasterAreas();
+        for(const [pq,master] of Object.entries(pqMasterData||{})){
+            if(!master)continue;
+            const prior=master[pqCatalogOverlay]||{};
+            const ref=findPqLibraryReference(pq,master.alan||'',{requireUnambiguous:true});
+            const record=ref?.pq?.isDeleted?null:ref?.pq;
+            const fields=record?{
+                alan:normalizeAreaKey(record.area||ref.areaData?.area),
+                ce:record.ce||record.sspComponent,
+                soru:record.question,
+                tur:record.assessmentMode,
+                pqReference:record.references,
+                reviewGuidance:record.guidance,
+                ppq:typeof record.ppq==='boolean'?record.ppq:undefined,
+                pqAuthoritySource:'pq_word_library'
+            }:{};
+            for(const [field,entry] of Object.entries(prior)){
+                if(master[field]!==entry.value)continue;
+                if(entry.fallback===undefined)delete master[field];
+                else master[field]=entry.fallback;
+            }
+            const overlay={};
+            for(const [field,value] of Object.entries(fields)){
+                if(value===undefined||value===null||value==='')continue;
+                overlay[field]={value,fallback:master[field]};
+                master[field]=value;
+            }
+            if(record){
+                master.pqInstanceId=record.instanceId||master.pqInstanceId||'';
+                master.pqConceptId=record.conceptId||master.pqConceptId||'';
+            }
+            master[pqCatalogOverlay]=overlay;
+            if(record||Object.keys(prior).length)updated++;
+        }
+        if(typeof window.applyResponsibilityRegistryToMaster==='function')window.applyResponsibilityRegistryToMaster();
         if(window.CapCurrentSource)window.CapCurrentSource.invalidate();
         return updated;
     };

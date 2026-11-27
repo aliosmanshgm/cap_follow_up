@@ -13,7 +13,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.10/pdfmake.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.10/vfs_fonts.js"></script>
-    <link rel="stylesheet" href="css/app.css?v=20261127-v1.0-rc1.4.24">
+    <link rel="stylesheet" href="css/app.css?v=20261127-v1.0-rc1.4.25">
 </head>
 <body>
 
@@ -75,11 +75,9 @@
                     <button class="tab-btn" type="button" onclick="openCapHub('portfolio')" id="btn-tab-cap-hub">📋 CAP Yönetimi</button>
                     <div class="cap-legacy-nav" aria-hidden="true">
                         <button class="legacy-route-btn" onclick="switchTab('list')" id="btn-tab-list">Tüm PQ ve CAP'ler</button>
-                        <button class="legacy-route-btn" onclick="switchTab('upcoming')" id="btn-tab-upcoming">Yaklaşan</button>
-                        <button class="legacy-route-btn" onclick="switchTab('past')" id="btn-tab-past">Geciken</button>
+                        <button type="button" class="legacy-route-btn" onclick="switchTab('cap-deadlines')" id="btn-tab-cap-deadlines">Termin &amp; Risk</button>
                         <button class="legacy-route-btn" onclick="switchTab('kanban')" id="btn-tab-kanban">Kanban</button>
                         <button class="legacy-route-btn" onclick="switchTab('empty-caps')" id="btn-tab-empty-caps">CAP Eksiklikleri</button>
-                        <button class="legacy-route-btn" onclick="switchTab('icao-closed')" id="btn-tab-icao-closed">Resmî Satisfactory PQ'lar</button>
                     </div>
                     <button class="tab-btn" onclick="switchTab('validation-readiness')" id="btn-tab-validation-readiness">🎯 Validasyon Hazırlığı</button>
                     <button class="tab-btn" type="button" onclick="return switchTab('visits')" id="btn-tab-visit-hub">🧭 Ziyaret Yönetimi</button>
@@ -105,9 +103,7 @@
                 <button class="nav-group-title" type="button" onclick="toggleNavGroup(this)"><span>📈 Analiz</span><span class="nav-chevron">⌄</span></button>
                 <div class="nav-group-items">
                     <button class="tab-btn" type="button" onclick="switchTab('assessment-impact')" id="btn-tab-assessment-impact">EI &amp; Değerlendirme</button>
-                    <button class="tab-btn" onclick="switchTab('summary')" id="btn-tab-summary">Alan Analizi</button>
                     <button class="tab-btn" onclick="switchTab('milestones')" id="btn-tab-milestones">Hedefler</button>
-                    <button class="tab-btn" onclick="switchTab('strategic')" id="btn-tab-strategic">Stratejik Analiz</button>
                     <button class="tab-btn" onclick="switchTab('trend')" id="btn-tab-trend">Trend &amp; Kıyaslama</button>
                 </div>
             </div>
@@ -148,8 +144,8 @@
             <div class="header-actions">
                 <button onclick="toggleFiltersPanel()" class="btn-outline header-primary-action">🔎 Filtreler</button>
                 <button type="button" id="activeScreenPdfBtn" onclick="exportPDF()" style="background:#dc2626;" title="Aktif ekranı PDF olarak dışa aktar">📄 Ekran PDF</button>
-                <button id="activeScreenExcelBtn" onclick="exportExcel()" style="background:#059669;" title="Aktif ekranı Excel olarak dışa aktar">📊 Ekran Excel</button>
-                <button type="button" id="appReleaseBadge" class="system-connection-badge ok release-badge" onclick="openSystemHealthModal()" title="Release Candidate sistem kontrolünü aç">RC1.4.24 · v1.0</button>
+                <button type="button" id="activeScreenExcelBtn" onclick="exportExcel()" style="background:#059669;" title="Aktif ekranı Excel olarak dışa aktar">📊 Ekran Excel</button>
+                <button type="button" id="appReleaseBadge" class="system-connection-badge ok release-badge" onclick="openSystemHealthModal()" title="Release Candidate sistem kontrolünü aç">RC1.4.25 · v1.0</button>
                 <button type="button" id="systemConnectionBadge" class="system-connection-badge checking" onclick="openSystemHealthModal()" title="Sistem bağlantı ve kayıt durumunu görüntüle">⚪ Kontrol ediliyor</button>
                 <div class="more-actions-wrap">
                     <button class="btn-outline" onclick="toggleMoreActions(event)">⚙️ Diğer <span style="font-size:10px;">▼</span></button>
@@ -230,6 +226,7 @@
                         <div class="data-action-row">
                             <button onclick="restoreSelectedArchive('sidebarArchiveSelect')" style="background:var(--warn);">🔄 Arşivi Ekrana Al</button>
                             <button onclick="archiveCurrentState()">💾 Anlık Arşivle</button>
+                            <button type="button" class="btn-outline" onclick="deleteSelectedArchive()" style="color:var(--danger);">Arşivi Sil</button>
                         </div>
                     </section>
                     <section class="data-panel-card">
@@ -661,6 +658,22 @@
                 <section class="assessment-impact-card">
                     <div id="assessmentImpactPeriodOverview"></div>
                     <div id="assessmentImpactAreaTable"></div>
+                    <div id="assessmentAreaDetail" class="assessment-area-detail" tabindex="-1">
+                        <div class="consolidated-toolbar">
+                            <h3>Alan Detayı · CAP İlerlemesi</h3>
+                            <div>
+                                <button type="button" class="btn-outline" onclick="exportPDF('summary')">CAP Alan Özeti PDF</button>
+                                <button type="button" class="btn-outline" onclick="exportExcel('summary')">CAP Alan Özeti Excel</button>
+                            </div>
+                        </div>
+                        <p class="compact-help">CAP sayıları etkin CAP filtrelerini esas alır.</p>
+                        <div class="table-wrapper" id="areaSummaryContainer" style="display: block;">
+                            <table>
+                                <thead><tr><th style="width: 20%;">Denetim Alanı</th><th style="width: 20%; text-align:center;">Toplam CAP (PQ)</th><th style="width: 20%; text-align:center;">Tamamlanan (PQ)</th><th style="width: 20%; text-align:center;">Devam Eden (PQ)</th><th style="width: 20%; text-align:center;">İlerleme (%)</th></tr></thead>
+                                <tbody id="areaSummaryBody"></tbody>
+                            </table>
+                        </div>
+                    </div>
                     <div id="assessmentImpactPqChanges"></div>
                 </section>
                 <section class="assessment-impact-card">
@@ -822,53 +835,38 @@
             </div>
         </div>
 
-        <div id="tab-summary" class="tab-content">
-            <div class="table-wrapper" id="areaSummaryContainer" style="display: block;">
-                <h4 style="margin: 0; padding: 15px; background: rgba(0,0,0,0.02); border-bottom: 2px solid var(--border); color: var(--text); font-size: 14px;">📊 Alan Bazlı Eylem (PQ) Özet Tablosu</h4>
-                <table>
-                    <thead><tr><th style="width: 20%;">Denetim Alanı</th><th style="width: 20%; text-align:center;">Toplam CAP (PQ)</th><th style="width: 20%; text-align:center;">Tamamlanan (PQ)</th><th style="width: 20%; text-align:center;">Devam Eden (PQ)</th><th style="width: 20%; text-align:center;">İlerleme (%)</th></tr></thead>
-                    <tbody id="areaSummaryBody"></tbody>
-                </table>
-            </div>
-        </div>
-
-        <div id="tab-upcoming" class="tab-content">
-            <div class="warning-panel" id="warningPanel" style="margin-top: 0;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; flex-wrap:wrap; gap:10px;">
-                    <h4 style="margin: 0; color: var(--warn); display: flex; align-items: center; gap: 8px; font-size: 15px;">⚠️ Yaklaşan Görevler (Önümüzdeki 30 Gün)</h4>
-                    <div style="display: flex; gap: 15px; font-size: 11px; font-weight: 600; background: var(--card); padding: 4px 10px; border-radius: 6px; border: 1px solid var(--border);">
-                        <label style="cursor:pointer; display:flex; align-items:center; gap:5px;"><input type="radio" name="warnView" value="list" checked onchange="render()" style="margin:0; width:auto; height:auto;"> ⏱️ Tarihe Göre</label>
-                        <label style="cursor:pointer; display:flex; align-items:center; gap:5px;"><input type="radio" name="warnView" value="group" onchange="render()" style="margin:0; width:auto; height:auto;"> 🗂️ Alana Göre</label>
+        <div id="tab-cap-deadlines" class="tab-content">
+            <section class="table-wrapper consolidated-panel">
+                <div class="consolidated-toolbar">
+                    <h3>Termin &amp; Risk</h3>
+                    <div class="consolidated-fields">
+                        <label>Durum
+                            <select id="capDeadlinePreset" onchange="renderCapDeadlines()">
+                                <option value="upcoming">Yaklaşan · 30 gün</option>
+                                <option value="past">Geciken</option>
+                                <option value="date_risk">Eksik / geçersiz tarih</option>
+                            </select>
+                        </label>
+                        <label id="capDeadlineRangeField" hidden>Gecikme dönemi
+                            <select id="pastRangeSelect" onchange="renderCapDeadlines()">
+                                <option value="all">Tüm geçmiş</option>
+                                <option value="30">Son 30 gün</option>
+                                <option value="90">Son 90 gün</option>
+                                <option value="180">Son 180 gün</option>
+                            </select>
+                        </label>
+                        <label>Görünüm
+                            <select id="capDeadlineView" onchange="renderCapDeadlines()">
+                                <option value="list">Tarihe göre</option>
+                                <option value="group">Alana göre</option>
+                            </select>
+                        </label>
                     </div>
                 </div>
-                <div id="warningList"></div>
-            </div>
+                <div id="capDeadlineSummary" class="compact-help" role="status"></div>
+                <div id="capDeadlineResults"></div>
+            </section>
         </div>
-
-        <div id="tab-past" class="tab-content">
-            <div class="warning-panel past-panel" id="pastTasksPanel" style="margin-top: 0;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; flex-wrap:wrap; gap:10px;">
-                    <div>
-                        <h4 style="margin: 0; display: flex; align-items: center; gap: 8px; font-size: 15px;">⏳ Geçmiş Görevler / Tarihi Geçmiş Açık Eylemler</h4>
-                        <p style="font-size:12px; color:var(--muted); margin:4px 0 0 0;">Tamamlanmamış ve hedef tarihi bugün itibarıyla geçmiş CAP adımlarını listeler.</p>
-                    </div>
-                    <div style="display: flex; gap: 10px; font-size: 11px; font-weight: 600; background: var(--card); padding: 4px 10px; border-radius: 6px; border: 1px solid var(--border); align-items:center; flex-wrap:wrap;">
-                        <select id="pastRangeSelect" onchange="render()" style="width:auto; min-width:130px; padding:5px; font-size:11px;">
-                            <option value="all">Tüm geçmiş</option>
-                            <option value="30">Son 30 gün</option>
-                            <option value="90">Son 90 gün</option>
-                            <option value="180">Son 180 gün</option>
-                        </select>
-                        <label style="cursor:pointer; display:flex; align-items:center; gap:5px;"><input type="radio" name="pastView" value="list" checked onchange="render()" style="margin:0; width:auto; height:auto;"> ⏱️ Tarihe Göre</label>
-                        <label style="cursor:pointer; display:flex; align-items:center; gap:5px;"><input type="radio" name="pastView" value="group" onchange="render()" style="margin:0; width:auto; height:auto;"> 🗂️ Alana Göre</label>
-                    </div>
-                </div>
-                <div id="pastTasksSummary"></div>
-                <div id="pastTasksList"></div>
-            </div>
-        </div>
-
-        
 
         <!-- ZİYARET VE İÇ DENETİM - PAKET 4A: TAKİP YÖNETİMİ -->
         <div id="tab-visit-followup" class="tab-content">
@@ -1493,6 +1491,10 @@
         </div>
 
         <div id="tab-report" class="tab-content">
+            <div class="visit-subnav consolidated-subnav" aria-label="Rapor türü">
+                <button type="button" id="reportPackageMode" class="active" aria-pressed="true" onclick="setReportCenterMode('packages')">Rapor Paketleri</button>
+                <button type="button" id="reportStrategicMode" aria-pressed="false" onclick="setReportCenterMode('strategic')">Özel Analiz Raporu</button>
+            </div>
             <div id="reportCenterRoot" class="report-center-shell">
                 <div class="report-center-header">
                     <div>
@@ -1561,40 +1563,39 @@
                     </main>
                 </div>
             </div>
-        </div>
+            <div id="strategicReportPanel" hidden>
+                <div class="table-wrapper" style="padding:20px; margin-bottom:20px;">
+                    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:15px; flex-wrap:wrap;">
+                        <div>
+                            <h3 style="margin:0 0 6px 0; color:var(--primary); font-size:16px;">Özel Analiz Raporu</h3>
+                            <p style="font-size:12px; color:var(--muted); margin:0;">Aktif filtreleri dikkate alarak Türkiye geneli ve/veya alan özelinde PQ, CAP adımı, seçili tarih projeksiyonu, EI etkisi ve gecikme detaylarını üretir.</p>
+                        </div>
+                        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                            <button type="button" onclick="exportStrategicReportPDF()" style="background:#dc2626;">📄 Özel PDF</button>
+                            <button type="button" onclick="exportStrategicReportExcel()" style="background:#059669;">📊 Özel Excel</button>
+                        </div>
+                    </div>
+                    <div class="strategic-report-fields">
+                        <div>
+                            <label style="font-size:11px; font-weight:bold; color:var(--muted);">Kapsam / Alan Seçimi <span style="font-weight:normal;">(çoklu seçim)</span></label>
+                            <div id="strategicScopeCheckboxList" class="checkbox-list" style="min-height:92px; max-height:150px;"></div>
+                        </div>
+                        <div>
+                            <label style="font-size:11px; font-weight:bold; color:var(--muted);">Projeksiyon Tarihi</label>
+                            <input type="date" id="strategicTargetDate" onchange="renderStrategicReportPreview()">
+                        </div>
+                        <div>
+                            <label style="font-size:11px; font-weight:bold; color:var(--muted);">Rapor Notu</label>
+                            <input type="text" id="strategicReportNote" placeholder="Örn: ICVM öncesi filtre bazlı durum" oninput="renderStrategicReportPreview()">
+                        </div>
+                    </div>
+                    <div style="margin-top:12px; padding:10px 12px; background:rgba(37,99,235,0.05); border:1px dashed var(--primary); border-radius:8px; font-size:12px; color:var(--muted);">
+                        <b>Not:</b> Bu rapor sağ üstteki gelişmiş filtreleri kullanır. Filtreye takılan PQ’lar için kapanış hesabı yapılırken ilgili PQ’nun tüm CAP adımları dikkate alınır; böylece sadece görünen adımlar üzerinden yanlış kapanış hesabı yapılmaz.
+                    </div>
+                </div>
 
-        <div id="tab-strategic" class="tab-content">
-            <div class="table-wrapper" style="padding:20px; margin-bottom:20px;">
-                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:15px; flex-wrap:wrap;">
-                    <div>
-                        <h3 style="margin:0 0 6px 0; color:var(--primary); font-size:16px;">📑 Filtre Bazlı Stratejik Rapor</h3>
-                        <p style="font-size:12px; color:var(--muted); margin:0;">Aktif filtreleri dikkate alarak Türkiye geneli ve/veya alan özelinde PQ, CAP adımı, seçili tarih projeksiyonu, EI etkisi ve gecikme detaylarını üretir.</p>
-                    </div>
-                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                        <button type="button" onclick="exportStrategicReportPDF()" style="background:#dc2626;">📄 Özel PDF</button>
-                        <button onclick="exportStrategicReportExcel()" style="background:#059669;">📊 Özel Excel</button>
-                    </div>
-                </div>
-                <div style="display:grid; grid-template-columns: 1fr 1fr 1.2fr; gap:14px; margin-top:18px;">
-                    <div>
-                        <label style="font-size:11px; font-weight:bold; color:var(--muted);">Kapsam / Alan Seçimi <span style="font-weight:normal;">(çoklu seçim)</span></label>
-                        <div id="strategicScopeCheckboxList" class="checkbox-list" style="min-height:92px; max-height:150px;"></div>
-                    </div>
-                    <div>
-                        <label style="font-size:11px; font-weight:bold; color:var(--muted);">Projeksiyon Tarihi</label>
-                        <input type="date" id="strategicTargetDate" onchange="renderStrategicReportPreview()">
-                    </div>
-                    <div>
-                        <label style="font-size:11px; font-weight:bold; color:var(--muted);">Rapor Notu</label>
-                        <input type="text" id="strategicReportNote" placeholder="Örn: ICVM öncesi filtre bazlı durum" oninput="renderStrategicReportPreview()">
-                    </div>
-                </div>
-                <div style="margin-top:12px; padding:10px 12px; background:rgba(37,99,235,0.05); border:1px dashed var(--primary); border-radius:8px; font-size:12px; color:var(--muted);">
-                    <b>Not:</b> Bu rapor sağ üstteki gelişmiş filtreleri kullanır. Filtreye takılan PQ’lar için kapanış hesabı yapılırken ilgili PQ’nun tüm CAP adımları dikkate alınır; böylece sadece görünen adımlar üzerinden yanlış kapanış hesabı yapılmaz.
-                </div>
+                <div id="strategicReportPreview" class="report-preview-box" style="max-height:none;"></div>
             </div>
-
-            <div id="strategicReportPreview" class="report-preview-box" style="max-height:none;"></div>
         </div>
 
         <div id="tab-trend" class="tab-content">
@@ -1610,7 +1611,6 @@
                         <label style="font-size: 11px; font-weight: bold; color: var(--muted);">📅 Eski Tarih (Referans)</label>
                         <div style="display:flex; gap:5px; margin-top:5px;">
                             <select id="trendSelectA" style="flex:1;"></select>
-                            <button onclick="deleteSelectedArchive()" class="btn-outline" style="border-color:var(--danger); color:var(--danger); padding: 5px 10px;" title="Seçili arşivi sil">🗑️</button>
                         </div>
                     </div>
                     <div style="font-size: 24px; color: var(--muted); margin-top: 15px;">VS</div>
@@ -1729,7 +1729,16 @@
 
         <!-- ICAO RESMİ ZİYARETİ / ICVM - PQ/CAP MERKEZLİ VALIDASYON -->
         <div id="tab-icao-visit-validation" class="tab-content">
-            <div class="icao-visit-shell">
+            <div class="visit-subnav consolidated-subnav" aria-label="ICAO sonuç görünümü">
+                <button type="button" id="icaoVisitResultMode" class="active" aria-pressed="true" onclick="setIcaoResultsView('visit')">Ziyaret Sonuçları</button>
+                <button type="button" id="icaoStateResultMode" aria-pressed="false" onclick="setIcaoResultsView('state')">Kayıtlı Resmî Satisfactory PQ’lar</button>
+            </div>
+            <section id="icaoStateResultsPanel" class="table-wrapper consolidated-panel" hidden>
+                <h3>Kayıtlı Resmî Satisfactory PQ’lar</h3>
+                <p class="compact-help">Kaynak, en güncel resmî Full PQ Status / State Snapshot kaydıdır.</p>
+                <div id="icaoClosedListContainer"></div>
+            </section>
+            <div id="icaoVisitResultsPanel" class="icao-visit-shell">
                 <div class="icao-visit-header">
                     <div>
                         <h3>🌐 ICAO Resmî Ziyareti / ICVM</h3>
@@ -2462,17 +2471,6 @@
             </div>
         </div>
 
-        <!-- YENİ EKLENEN EKRAN 2: ICAO ONAYLI KAPATILANLAR LİSTESİ -->
-        <div id="tab-icao-closed" class="tab-content">
-            <div class="table-wrapper" style="border: 1px solid #fde047;">
-                <h4 style="margin: 0; padding: 15px; background: rgba(234, 179, 8, 0.1); border-bottom: 2px solid #eab308; color: #ca8a04; font-size: 14px;">
-                    ✓ Resmî Satisfactory PQ'lar (State Snapshot)
-                </h4>
-                <p style="padding: 10px 15px 0 15px; margin:0; font-size: 12px; color: var(--muted);">Not: Bu tablodaki PQ'lar, Excel dosyasında "ICAO KAPATTI MI" sütunu "EVET" olarak işaretlenmiş olanlardır. "Bulgu" olmaktan çıktıkları için ana listeleri ve grafikleri etkilemezler (sadece Güncel EI hesabı gibi genel istatistiklere dahil olurlar). Yalnızca takip amaçlı listelenmektedir.</p>
-                <div style="padding: 15px;" id="icaoClosedListContainer"></div>
-            </div>
-        </div>
-
     </main> 
 </div> 
 
@@ -2627,31 +2625,31 @@
 </div>
 
 
-<script src="js/services/cap-current-source.js?v=20261127-v1.0-rc1.4.24"></script>
-<script src="js/services/visit-outcomes.js?v=20261127-v1.0-rc1.4.24"></script>
-<script src="js/app.js?v=20261127-v1.0-rc1.4.24"></script>
-<script src="js/modules/access-control.js?v=20261127-v1.0-rc1.4.24"></script>
-<script src="js/modules/visit-sync.js?v=20261127-v1.0-rc1.4.24"></script>
-<script src="js/modules/visit-hub.js?v=20261127-v1.0-rc1.4.24"></script>
-<script src="js/modules/state-compliance.js?v=20261127-v1.0-rc1.4.24"></script>
-<script src="js/modules/assessment-events.js?v=20261127-v1.0-rc1.4.24"></script>
-<script src="js/modules/official-ei-management.js?v=20261127-v1.0-rc1.4.24"></script>
-<script src="js/modules/official-ei-automation.js?v=20261127-v1.0-rc1.4.24"></script>
-<script src="js/parsers/pq-docx-parser.js?v=20261127-v1.0-rc1.4.24"></script>
-<script src="js/modules/pq-linkage.js?v=20261127-v1.0-rc1.4.24"></script>
-<script src="js/modules/validation-readiness.js?v=20261127-v1.0-rc1.4.24"></script>
-<script src="js/modules/assessment-impact.js?v=20261127-v1.0-rc1.4.24"></script>
-<script src="js/modules/management-shell.js?v=20261127-v1.0-rc1.4.24"></script>
-<script src="js/modules/drive-documents.js?v=20261127-v1.0-rc1.4.24"></script>
-<script src="js/services/pq-repository.js?v=20261127-v1.0-rc1.4.24"></script>
-<script src="js/modules/pq-library.js?v=20261127-v1.0-rc1.4.24"></script>
-<script src="js/modules/responsibility-registry.js?v=20261127-v1.0-rc1.4.24"></script>
-<script src="js/modules/system-integrity.js?v=20261127-v1.0-rc1.4.24"></script>
-<script src="js/modules/action-center.js?v=20261127-v1.0-rc1.4.24"></script>
-<script src="js/modules/notification-center.js?v=20261127-v1.0-rc1.4.24"></script>
-<script src="js/modules/reporting-center.js?v=20261127-v1.0-rc1.4.24"></script>
-<script src="js/modules/dashboard-overview.js?v=20261127-v1.0-rc1.4.24"></script>
-<script src="js/services/native-docx-writer.js?v=20261127-v1.0-rc1.4.24"></script>
-<script src="js/modules/icao-visit-report.js?v=20261127-v1.0-rc1.4.24"></script>
+<script src="js/services/cap-current-source.js?v=20261127-v1.0-rc1.4.25"></script>
+<script src="js/services/visit-outcomes.js?v=20261127-v1.0-rc1.4.25"></script>
+<script src="js/app.js?v=20261127-v1.0-rc1.4.25"></script>
+<script src="js/modules/access-control.js?v=20261127-v1.0-rc1.4.25"></script>
+<script src="js/modules/visit-sync.js?v=20261127-v1.0-rc1.4.25"></script>
+<script src="js/modules/visit-hub.js?v=20261127-v1.0-rc1.4.25"></script>
+<script src="js/modules/state-compliance.js?v=20261127-v1.0-rc1.4.25"></script>
+<script src="js/modules/assessment-events.js?v=20261127-v1.0-rc1.4.25"></script>
+<script src="js/modules/official-ei-management.js?v=20261127-v1.0-rc1.4.25"></script>
+<script src="js/modules/official-ei-automation.js?v=20261127-v1.0-rc1.4.25"></script>
+<script src="js/parsers/pq-docx-parser.js?v=20261127-v1.0-rc1.4.25"></script>
+<script src="js/modules/pq-linkage.js?v=20261127-v1.0-rc1.4.25"></script>
+<script src="js/modules/validation-readiness.js?v=20261127-v1.0-rc1.4.25"></script>
+<script src="js/modules/assessment-impact.js?v=20261127-v1.0-rc1.4.25"></script>
+<script src="js/modules/management-shell.js?v=20261127-v1.0-rc1.4.25"></script>
+<script src="js/modules/drive-documents.js?v=20261127-v1.0-rc1.4.25"></script>
+<script src="js/services/pq-repository.js?v=20261127-v1.0-rc1.4.25"></script>
+<script src="js/modules/pq-library.js?v=20261127-v1.0-rc1.4.25"></script>
+<script src="js/modules/responsibility-registry.js?v=20261127-v1.0-rc1.4.25"></script>
+<script src="js/modules/system-integrity.js?v=20261127-v1.0-rc1.4.25"></script>
+<script src="js/modules/action-center.js?v=20261127-v1.0-rc1.4.25"></script>
+<script src="js/modules/notification-center.js?v=20261127-v1.0-rc1.4.25"></script>
+<script src="js/modules/reporting-center.js?v=20261127-v1.0-rc1.4.25"></script>
+<script src="js/modules/dashboard-overview.js?v=20261127-v1.0-rc1.4.25"></script>
+<script src="js/services/native-docx-writer.js?v=20261127-v1.0-rc1.4.25"></script>
+<script src="js/modules/icao-visit-report.js?v=20261127-v1.0-rc1.4.25"></script>
 </body>
 </html>

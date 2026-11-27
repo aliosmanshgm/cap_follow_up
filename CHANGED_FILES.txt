@@ -1,17 +1,12 @@
-RC1.4.24 — RC1.4.23 sürümüne göre değişen dosyalar
+RC1.4.25 — RC1.4.24 sürümüne göre değişen dosyalar
 
-CAP_KAYNAKLARI_RAPORLAR_RC1_4_24.txt
 CHANGED_FILES.txt
+PQ_KAYNAK_MENU_BIRLESIMI_RC1_4_25.txt
 RC_STATIC_QA_REPORT.json
 app-manifest.json
+css/app.css
 index.html
 js/app.js
-js/modules/action-center.js
-js/modules/drive-documents.js
 js/modules/management-shell.js
 js/modules/pq-library.js
-js/modules/reporting-center.js
-js/modules/validation-readiness.js
-js/modules/visit-sync.js
-js/services/cap-current-source.js
-tools/cap-report-consistency-tests.mjs
+tools/pq-performance-tests.mjs
