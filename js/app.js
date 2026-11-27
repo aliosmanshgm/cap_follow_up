@@ -174,6 +174,8 @@ const I18N = {
     firebase.initializeApp(firebaseConfig);
     const db = firebase.database();
 
+    function getCurrentCapRows() { return window.CapCurrentSource.current().rows; }
+
     // Modüller arası bütünlük kontrolleri için salt-okunur kaynak görünümü.
     // Kaynak nesneler uygulamanın mevcut belleğinden gelir; bu fonksiyon veri yazmaz.
     window.getSystemIntegritySourceSnapshot = function() {
@@ -181,6 +183,7 @@ const I18N = {
         try { visits = (typeof getVisitRecords === 'function') ? getVisitRecords(true) : []; } catch (_) {}
         return {
             rawData: Array.isArray(rawData) ? rawData : [],
+            currentCapRows: getCurrentCapRows(),
             pqMasterData: pqMasterData || {},
             baseEIData: baseEIData || {},
             visits,
@@ -505,7 +508,7 @@ const I18N = {
     // ================================================================
     // STABILIZASYON PAKETI 1
     // ================================================================
-    const APP_RELEASE = Object.freeze({version:'1.0.0-rc1.4.23',label:'v1.0 RC1.4.23',buildDate:'2026-11-17',baseline:'RC1.4.22 + PQ background preload and linked draft visit EI',cacheTag:'20261117-v1.0-rc1.4.23'});
+    const APP_RELEASE = Object.freeze({version:'1.0.0-rc1.4.24',label:'v1.0 RC1.4.24',buildDate:'2026-11-27',baseline:'RC1.4.23 + CAP source consistency and shared reporting',cacheTag:'20261127-v1.0-rc1.4.24'});
     const STABILIZATION_VERSION = APP_RELEASE.label;
     window.USOAP_APP_RELEASE = APP_RELEASE;
     const stabilizationState = {
@@ -698,7 +701,7 @@ const I18N = {
         add('word', 'Word okuma motoru', (typeof JSZip !== 'undefined') ? 'ok' : 'error', (typeof JSZip !== 'undefined') ? 'JSZip hazır.' : 'Word ayrıştırma kütüphanesi yüklenemedi.');
         add('charts', 'Grafik motoru', (typeof Chart !== 'undefined') ? 'ok' : 'warn', (typeof Chart !== 'undefined') ? 'Chart.js hazır.' : 'Grafik kütüphanesi yüklenemedi.');
         const assetVersionIssues = getLocalAssetVersionIssues();
-        add('release-build', 'Release / cache bütünlüğü', assetVersionIssues.length ? 'error' : 'ok', assetVersionIssues.length ? `RC1.4.23 cache etiketiyle eşleşmeyen ${assetVersionIssues.length} yerel asset: ${assetVersionIssues.slice(0,6).join(', ')}` : `${APP_RELEASE.label} · build ${APP_RELEASE.buildDate} · bütün yerel assetler ${APP_RELEASE.cacheTag}.`);
+        add('release-build', 'Release / cache bütünlüğü', assetVersionIssues.length ? 'error' : 'ok', assetVersionIssues.length ? `RC1.4.24 cache etiketiyle eşleşmeyen ${assetVersionIssues.length} yerel asset: ${assetVersionIssues.slice(0,6).join(', ')}` : `${APP_RELEASE.label} · build ${APP_RELEASE.buildDate} · bütün yerel assetler ${APP_RELEASE.cacheTag}.`);
         let storageOk=true; try{localStorage.setItem('__usoap_rc_probe','1');localStorage.removeItem('__usoap_rc_probe');}catch(_){storageOk=false;}
         add('browser-storage', 'Tarayıcı yerel depolama', storageOk ? 'ok' : 'warn', storageOk ? 'localStorage kullanılabilir.' : 'localStorage kapalı; çevrimdışı cache ve bazı tercihler kalıcı olmayabilir.');
         const originalDocMode=String(window.PQ_ORIGINAL_DOCUMENT_STORAGE_MODE||'external').toLowerCase();
@@ -1113,8 +1116,7 @@ const I18N = {
     // Geriye dönük uyumluluk için kullanılan temel durum çözümleyicisi.
     // Ortak motor ve eski ekranlar aynı tamamlanma/gecikme kuralını buradan alır.
     function isCommonActionCompleted(item) {
-        const progress = ((item && item.progress) || '').toString().toLowerCase();
-        return progress.includes('completed') || progress.includes('tamamlandı') || progress.includes('tamamlandi') || progress.includes('100') || progress.trim() === '100';
+        return window.CapCurrentSource.completed(item);
     }
 
     function getLegacyActionStatusCore(item, todayValue = null) {
@@ -1148,7 +1150,23 @@ const I18N = {
         if (wordFiles.length === 0) {
             wContainer.innerHTML = `<div style="font-size: 10px; color: var(--muted); padding: 5px 0;">Yüklenmedi.</div>`;
         } else {
-            wContainer.innerHTML = wordFiles.map(f => `<div class="file-badge"><span class="truncate" style="max-width: 150px;" title="${escapeHtml(f)}">📝 ${escapeHtml(f)}</span><span class="file-remove-btn" onclick="removeWordFile('${String(f).replace(/'/g, "\\'")}')">✕</span></div>`).join('');
+            const rowsBySource = new Map();
+            for (const row of rawData) {
+                if (!rowsBySource.has(row.sourceFile)) rowsBySource.set(row.sourceFile,new Map());
+                const date = window.CapCurrentSource.sourceDate(row), rows = rowsBySource.get(row.sourceFile);
+                if (!rows.has(date)) rows.set(date,row);
+            }
+            const documents = window.ICADriveDocuments?.state.records || {};
+            wContainer.innerHTML = wordFiles.flatMap(name=>{
+                const sources=rowsBySource.get(name)||new Map([['',{}]]);
+                return [...sources.entries()].map(([date,row])=>{
+                    const fileId=documents[row.sourceDocumentRegistryId]?.driveFileId;
+                    const label=[name,date].filter(Boolean).join(' · ');
+                    const drive=fileId?`<a href="https://drive.google.com/open?id=${encodeURIComponent(fileId)}" target="_blank" rel="noopener noreferrer">Drive</a>`:'';
+                    return `<div class="file-badge"><span class="truncate" title="${escapeHtml(label)}">${escapeHtml(label)}</span>${drive}<button type="button" class="file-remove-btn" aria-label="CAP kaynağını kaldır" data-cap-remove="${escapeHtml(name)}" data-cap-date="${date}">✕</button></div>`;
+                });
+            }).join('');
+            for(const button of wContainer.querySelectorAll('[data-cap-remove]'))button.onclick=()=>removeWordFile(button.dataset.capRemove,button.dataset.capDate);
         }
         
         const eContainer = document.getElementById('excelFileList');
@@ -1172,14 +1190,17 @@ const I18N = {
             delete m.capProtocolReferences;
             delete m.capFindingSource;
             delete m.capSourceFile;
+            delete m.capSourceReportDate;
             delete m.capProtocolImportedAt;
         });
     }
-    function cleanupCapSourceBeforeReimport(fileName) {
+    function cleanupCapSourceBeforeReimport(fileName, date) {
         const target=String(fileName||'');
-        rawData = (rawData||[]).filter(d=>String((d||{}).sourceFile||'')!==target);
-        clearCapMasterFieldsForSource(target);
-        loadedFiles.delete(target);
+        rawData=rawData.filter(row=>row.sourceFile!==target || (date!==undefined&&window.CapCurrentSource.sourceDate(row)!==date));
+        if(!rawData.some(row=>row.sourceFile===target)){
+            clearCapMasterFieldsForSource(target);
+            loadedFiles.delete(target);
+        }
     }
     function reconcileLoadedCapFileRegistry() {
         const actual=new Set();
@@ -1190,7 +1211,7 @@ const I18N = {
         return {before,after:Array.from(actual),removed:before.filter(x=>!actual.has(x))};
     }
     window.reconcileLoadedCapFileRegistry=reconcileLoadedCapFileRegistry;
-    function removeWordFile(fileName) { cleanupCapSourceBeforeReimport(fileName); recalculateGlobalStateFromFiles(); refreshAllFilters(); saveToLocalStorage({immediate:true}); renderFileList(); render(); }
+    function removeWordFile(fileName,date) { if(!window.requireAccessPermission('system.write'))return;cleanupCapSourceBeforeReimport(fileName,date); recalculateGlobalStateFromFiles(); refreshAllFilters(); saveToLocalStorage({immediate:true}); renderFileList(); render(); }
     function removeExcelFile() { loadedExcelFile = null; renderFileList(); saveToLocalStorage(); render(); }
 
 
@@ -1272,7 +1293,14 @@ const I18N = {
             subEl.style.fontWeight = "normal";
         }
     }
-    function recalculateGlobalStateFromFiles() { if(window.CapCurrentSource)window.CapCurrentSource.invalidate(); window.loadedWordAreas.clear(); window_loadedReportDate = null; loadedFiles.forEach(fileName => { let upperName = fileName.toUpperCase(); ICAO_GLOBAL_ORDER.forEach(a => { if (upperName.includes(a)) window.loadedWordAreas.add(a); }); let dateMatch = fileName.match(/(\d{4})(\d{2})(\d{2})/); if(dateMatch && !window_loadedReportDate) window_loadedReportDate = new Date(dateMatch[1], parseInt(dateMatch[2], 10) - 1, parseInt(dateMatch[3], 10)); }); updateDynamicSubtitle(); }
+    function recalculateGlobalStateFromFiles() {
+        window.CapCurrentSource.invalidate();
+        const cap = window.CapCurrentSource.current();
+        window.loadedWordAreas = new Set(cap.sources.map(source=>source.area));
+        const lastDate = cap.dates.at(-1);
+        window_loadedReportDate = lastDate ? new Date(lastDate+'T00:00:00') : null;
+        updateDynamicSubtitle();
+    }
 
     window.filterCheckboxes = function(inputId, listId) { let filterText = document.getElementById(inputId).value.toLowerCase(); let labels = document.getElementById(listId).getElementsByTagName('label'); for (let i = 0; i < labels.length; i++) { let txtValue = labels[i].textContent || labels[i].innerText; labels[i].style.display = txtValue.toLowerCase().indexOf(filterText) > -1 ? "flex" : "none"; } };
 
@@ -1403,21 +1431,22 @@ const I18N = {
 
 
     window.runReadyFilterSelfCheck = function() {
-        const context = buildReadyFilterContext(rawData);
+        const rowsInScope = getCurrentCapRows();
+        const context = buildReadyFilterContext(rowsInScope);
         const counts = {};
         Object.keys(READY_FILTER_DEFINITIONS).forEach(key => {
-            const rows = rawData.filter(row => matchesReadyFilter(row, key, context));
+            const rows = rowsInScope.filter(row => matchesReadyFilter(row, key, context));
             counts[key] = {
                 rows: rows.length,
                 pqs: new Set(rows.map(row => row.pq)).size
             };
         });
         const validKeys = Object.keys(READY_FILTER_DEFINITIONS).every(key => counts[key] && Number.isInteger(counts[key].rows));
-        const subsetsValid = Object.values(counts).every(item => item.rows >= 0 && item.rows <= rawData.length && item.pqs >= 0);
+        const subsetsValid = Object.values(counts).every(item => item.rows >= 0 && item.rows <= rowsInScope.length && item.pqs >= 0);
         const result = {
             passed: validKeys && subsetsValid,
             activeFilter: window.activeReadyFilter,
-            sourceRows: rawData.length,
+            sourceRows: rowsInScope.length,
             counts
         };
         console.table(Object.keys(counts).map(key => ({ filtre: READY_FILTER_DEFINITIONS[key].label, satir: counts[key].rows, pq: counts[key].pqs })));
@@ -1448,7 +1477,7 @@ const I18N = {
     
     function refreshAllFilters() { 
         let offices = new Set(), persons = new Set(), siteTypes = new Set(), areas = new Set(), ces = new Set(), icaos = new Set(); let activeAreas = window.loadedWordAreas || new Set(); 
-        rawData.forEach(d => { let m = pqMasterData[d.pq] || {}; let alan = m.alan ? m.alan.trim().toUpperCase() : null; if (activeAreas.size === 0 || (alan && activeAreas.has(alan))) { if (d.office) offices.add(d.office.trim()); } }); 
+        getCurrentCapRows().forEach(d => { let m = pqMasterData[d.pq] || {}; let alan = m.alan ? m.alan.trim().toUpperCase() : null; if (activeAreas.size === 0 || (alan && activeAreas.has(alan))) { if (d.office) offices.add(d.office.trim()); } });
         Object.values(pqMasterData).forEach(obj => { let alan = obj.alan ? obj.alan.trim().toUpperCase() : null; if (alan) areas.add(obj.alan); if (activeAreas.size === 0 || (alan && activeAreas.has(alan))) { if(obj.sorumlu) persons.add(obj.sorumlu); if(obj.tur) siteTypes.add(obj.tur); if(obj.ce) ces.add(obj.ce); if(obj.degerlendirme) icaos.add(obj.degerlendirme); } }); 
         populateCheckboxes(offices, 'officeFilterList'); populateCheckboxes(persons, 'personFilterList'); populateCheckboxes(siteTypes, 'typeFilterList'); populateCheckboxes(ces, 'ceFilterList'); populateCheckboxes(icaos, 'icaoFilterList'); 
         if (activeAreas.size > 0) { let restrictedAreas = new Set(); areas.forEach(a => { if (activeAreas.has(a.toString().trim().toUpperCase())) restrictedAreas.add(a); }); populateCheckboxes(restrictedAreas.size > 0 ? restrictedAreas : areas, 'areaFilterList', true); } else populateCheckboxes(areas, 'areaFilterList', true); 
@@ -1529,13 +1558,13 @@ const I18N = {
         return { pq, question, finding, ce, status, references, area: inferAreaFromPqNumber(pq) };
     }
 
-    function mergeCapProtocolIntoMaster(section, fileName) {
+    function mergeCapProtocolIntoMaster(section, fileName, master = pqMasterData) {
         if (!section || !section.pq) return;
         const pq = normalizePQ(section.pq);
         if (!pq) return;
         const meta = section.protocol || {};
-        const m = pqMasterData[pq] || {};
-        pqMasterData[pq] = {
+        const m = master[pq] || {};
+        master[pq] = {
             ...m,
             alan: m.alan || meta.area || inferAreaFromPqNumber(pq),
             ce: m.ce || meta.ce || '',
@@ -1564,22 +1593,22 @@ const I18N = {
     function makeCapSourceActionKey(fileName, pq, step, action) {
         return String(fileName || '') + '||' + makeActionKey(pq, step, action);
     }
-    function makeCapDuplicateIndexes() {
+    function makeCapDuplicateIndexes(rows = rawData) {
         const actionMap = new Map();
-        rawData.forEach(d => actionMap.set(makeCapSourceActionKey(d.sourceFile, d.pq, d.step, d.action), d));
+        rows.forEach(d => actionMap.set(makeCapSourceActionKey(d.sourceFile, d.pq, d.step, d.action), d));
         return {
             actionKeys: new Set(actionMap.keys()),
             actionMap,
-            pqKeys: new Set(rawData.map(d => String(d.sourceFile || '') + '||' + d.pq))
+            pqKeys: new Set(rows.map(d => String(d.sourceFile || '') + '||' + d.pq))
         };
     }
 
-    function pushParsedCapSection(section, fileName, duplicateIndex) {
+    function pushParsedCapSection(section, fileName, duplicateIndex, rows = rawData, master = pqMasterData) {
         let result = { addedActions: 0, addedEmptyCaps: 0 };
         if (!section || !section.pq || section.pq === "Bilinmeyen PQ") return result;
 
-        const indexes = duplicateIndex || makeCapDuplicateIndexes();
-        mergeCapProtocolIntoMaster(section, fileName);
+        const indexes = duplicateIndex || makeCapDuplicateIndexes(rows);
+        mergeCapProtocolIntoMaster(section, fileName, master);
         const sourcePqKey=String(fileName || '') + '||' + section.pq;
         let filledSteps = section.tempSteps.filter(s => !s.isPlaceholder);
         if (filledSteps.length > 0) {
@@ -1587,20 +1616,20 @@ const I18N = {
                 const key = makeCapSourceActionKey(fileName, section.pq, s.step, s.action);
                 if (!indexes.actionKeys.has(key)) {
                     const row={ pq: section.pq, step: s.step, action: s.action, office: s.office, evidenceReference: s.evidenceReference || '', estDate: s.estDate, progress: s.progress, sourceFile: fileName, note: "", isEmptyCap: false };
-                    rawData.push(row);
+                    rows.push(row);
                     indexes.actionKeys.add(key);
                     if(indexes.actionMap) indexes.actionMap.set(key,row);
                     indexes.pqKeys.add(sourcePqKey);
                     result.addedActions++;
                 } else if (s.evidenceReference) {
                     // Aynı CAP adımı daha önce yüklenmişse yeni Word'deki kanıt referansını kaybetme.
-                    const existing = indexes.actionMap ? indexes.actionMap.get(key) : rawData.find(d=>makeCapSourceActionKey(d.sourceFile,d.pq,d.step,d.action)===key);
+                    const existing = indexes.actionMap ? indexes.actionMap.get(key) : rows.find(d=>makeCapSourceActionKey(d.sourceFile,d.pq,d.step,d.action)===key);
                     if(existing) existing.evidenceReference = mergeEvidenceReferenceText(existing.evidenceReference, s.evidenceReference);
                 }
             });
         } else if (section.tempSteps.length > 0 || section.hasCapMarker || section.hasProtocolMarker) {
             if (!indexes.pqKeys.has(sourcePqKey)) {
-                rawData.push({
+                rows.push({
                     pq: section.pq,
                     step: "-",
                     action: "⚠️ OLF üzerinde CAP (Eylem Planı) adımları hiç girilmemiştir veya tamamı boştur.",
@@ -1622,7 +1651,9 @@ const I18N = {
 
     async function parseDocxCapTables(xmlDoc, fileName, options = {}) {
         const tables = Array.from(xmlDoc.getElementsByTagName("w:tbl"));
-        const duplicateIndex = options.duplicateIndex || makeCapDuplicateIndexes();
+        const rowsTarget = options.rows || rawData;
+        const masterTarget = options.master || pqMasterData;
+        const duplicateIndex = options.duplicateIndex || makeCapDuplicateIndexes(rowsTarget);
         let stats = { tables: tables.length, pqSections: 0, addedActions: 0, addedEmptyCaps: 0, rows: 0 };
         let processedRows = 0;
         let lastYieldAt = (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -1633,7 +1664,7 @@ const I18N = {
             const rows = Array.from(table.getElementsByTagName("w:tr"));
 
             const finalizeCurrentSection = () => {
-                let added = pushParsedCapSection(currentSection, fileName, duplicateIndex);
+                let added = pushParsedCapSection(currentSection, fileName, duplicateIndex, rowsTarget, masterTarget);
                 stats.addedActions += added.addedActions;
                 stats.addedEmptyCaps += added.addedEmptyCaps;
                 currentSection = null;
@@ -1682,73 +1713,173 @@ const I18N = {
         return stats;
     }
 
-    document.getElementById('docxInput').addEventListener('change', async (e) => {
-        const files = Array.from(e.target.files || []);
-        if (!files.length) return;
-        if (typeof JSZip === 'undefined') {
-            alert('CAP Word okuyucu (JSZip) yüklenemedi. İnternet/CDN bağlantısını kontrol edip sayfayı Ctrl+F5 ile yenileyiniz.');
-            e.target.value='';
-            return;
-        }
-        showLoading('Word dosyaları hazırlanıyor...', `${files.length} dosya seçildi.`);
-        await yieldToBrowser();
+    let capImportPlan = [];
+    let capImportBusy = false;
+    const CAP_EXCEL_COLUMNS = ['PQ', 'Adım', 'Eylem', 'Sorumlu Ofis', 'Hedef Tarih', 'İlerleme', 'Kanıt Referansı'];
+
+    function capWorkbookRows(workbook, fileName) {
+        const sheet = workbook.Sheets['CAP_Adimlari'];
+        if (!sheet) throw new Error('CAP_Adimlari sayfası bulunamadı. CAP Excel şablonunu kullanın.');
+        const [headers = [], ...records] = XLSX.utils.sheet_to_json(sheet, {header:1, defval:'', raw:false});
+        const column = name => headers.findIndex(value => String(value).trim().toLocaleLowerCase('tr-TR') === name.toLocaleLowerCase('tr-TR'));
+        const indices = CAP_EXCEL_COLUMNS.map(column);
+        if (indices.slice(0, 6).some(index => index < 0)) throw new Error('Excel sütunları eksik. CAP Excel şablonunu kullanın.');
+        const rows = [], master = {}, stepKeys = new Set();
+        records.forEach((row, i) => {
+            if (!row.some(value => String(value).trim())) return;
+            const [pqText,step,action,office,estDate,progress,evidenceReference] = indices.map(index => String(row[index] ?? '').trim());
+            const pq = normalizePQ(pqText), area = inferAreaFromPqNumber(pq);
+            if (!/^\d{1,2}\.\d{3}$/.test(pq) || !ICAO_GLOBAL_ORDER.includes(area) || !step || !action || step === '-') {
+                throw new Error(`${i+2}. satırda geçerli PQ numarası, adım ve eylem gerekir.`);
+            }
+            const key = `${pq}|${step}`;
+            if (stepKeys.has(key)) throw new Error(`${i+2}. satırdaki PQ ve adım daha önce girilmiş.`);
+            stepKeys.add(key);
+            master[pq] = {alan:area};
+            rows.push({pq,area,step,action,office,estDate,progress,evidenceReference,sourceFile:fileName,note:'',isEmptyCap:false});
+        });
+        if (!rows.length) throw new Error('CAP adımı bulunamadı.');
+        return {rows,master};
+    }
+
+    window.downloadCapImportTemplate = function() {
+        if (typeof XLSX === 'undefined') return alert('Excel kütüphanesi yüklenemedi.');
+        const wb = XLSX.utils.book_new();
+        const sheet = XLSX.utils.aoa_to_sheet([CAP_EXCEL_COLUMNS]);
+        sheet['!cols'] = CAP_EXCEL_COLUMNS.map((_,i)=>({wch:[12,8,60,26,18,20,36][i]}));
+        XLSX.utils.book_append_sheet(wb,sheet,'CAP_Adimlari');
+        XLSX.writeFile(wb,'CAP_Adimlari_Sablonu.xlsx');
+    };
+
+    function renderCapImportPlan() {
+        const preview = document.getElementById('capImportPreview');
+        preview.hidden = !capImportPlan.length;
+        const content = document.getElementById('capImportPlanRows');
+        content.innerHTML = capImportPlan.map((entry,i)=>{
+            const oldRows = rawData.filter(row=>row.sourceFile===entry.file.name&&window.CapCurrentSource.sourceDate(row)===entry.date).length;
+            return `<div class="cap-import-source"><b>${escapeHtml(entry.file.name)}</b><small>${escapeHtml(entry.areas.join(', '))} · ${Object.keys(entry.master).length} PQ · ${entry.rows.filter(isUsableCapStep).length} adım${oldRows?` · Aynı ad ve tarihte ${oldRows} mevcut satır`:''}</small><label>CAP kaynak tarihi <input type="date" data-cap-source-date="${i}" value="${escapeHtml(entry.date)}"></label></div>`;
+        }).join('');
+        document.getElementById('capImportFullCoverage').checked = false;
+        document.getElementById('capImportConfirm').disabled = capImportBusy;
+    }
+
+    async function prepareCapImport(event) {
+        const input = event.target, files = Array.from(input.files || []);
+        input.value = '';
+        if (capImportBusy || !files.length) return;
+        capImportBusy = true;
+        capImportPlan = [];
+        const status = document.getElementById('capImportStatus'), errors = [];
+        status.textContent = '';
+        renderCapImportPlan();showLoading('CAP kaynakları okunuyor...');
         try {
-            let importedFiles=0, replacedFiles=0, totalPq=0, totalActions=0;
-            for (let i = 0; i < files.length; i++) {
-                const file = files[i];
-                const existed = loadedFiles.has(file.name)
-                    || (rawData||[]).some(d=>String((d||{}).sourceFile||'')===file.name)
-                    || Object.values(pqMasterData||{}).some(m=>String((m||{}).capSourceFile||'')===file.name);
-                if (existed) {
-                    cleanupCapSourceBeforeReimport(file.name);
-                    replacedFiles++;
-                    setLoadingMessage(`Word kaynağı yenileniyor (${i + 1}/${files.length})`, `${file.name} eski ayrıştırılmış kayıtları temizlendi.`);
-                    await yieldToBrowser();
-                }
+            for (const file of files) {
                 try {
-                    setLoadingMessage(`Word dosyası açılıyor (${i + 1}/${files.length})`, file.name);
-                    const zip = await JSZip.loadAsync(file);
-                    await yieldToBrowser();
-                    const documentFile = zip.file('word/document.xml');
-                    if (!documentFile) throw new Error('word/document.xml bulunamadı. Dosya geçerli bir DOCX olmayabilir.');
-                    setLoadingMessage(`Word içeriği okunuyor (${i + 1}/${files.length})`, file.name);
-                    const xml = await documentFile.async('string');
-                    await yieldToBrowser();
-                    const xmlDoc = new DOMParser().parseFromString(xml, 'text/xml');
-                    const duplicateIndex = makeCapDuplicateIndexes();
-                    const stats = await parseDocxCapTables(xmlDoc, file.name, { duplicateIndex });
-                    loadedFiles.add(file.name);
-                    importedFiles++; totalPq+=Number(stats.pqSections||0); totalActions+=Number(stats.addedActions||0);
-                    setLoadingMessage(`Word dosyası işlendi (${i + 1}/${files.length})`, `${file.name}: ${stats.pqSections} PQ · ${stats.addedActions} eylem · ${stats.addedEmptyCaps} boş CAP`);
-                    await yieldToBrowser();
-                } catch (err) {
-                    console.error('DOCX parse error:', err);
-                    alert(`${file.name} okunurken hata oluştu: ${err.message || err}`);
-                }
+                    if (capImportPlan.some(x=>x.file.name===file.name)) throw new Error('Aynı adlı dosya bir kez seçilebilir.');
+                    let parsed;
+                    if (/\.docx$/i.test(file.name)) {
+                        const zip = await JSZip.loadAsync(file);
+                        const doc = zip.file('word/document.xml');
+                        if (!doc) throw new Error('Word belge içeriği bulunamadı.');
+                        parsed = {rows:[],master:{}};
+                        const xml = new DOMParser().parseFromString(await doc.async('string'),'text/xml');
+                        if (xml.querySelector('parsererror')) throw new Error('Word belge içeriği okunamadı.');
+                        await parseDocxCapTables(xml,file.name,parsed);
+                        if (!parsed.rows.length) throw new Error('PQ veya CAP adımı bulunamadı.');
+                    } else {
+                        parsed = capWorkbookRows(XLSX.read(await file.arrayBuffer(),{type:'array'}),file.name);
+                    }
+                    const areas = [...new Set(parsed.rows.map(row=>window.CapCurrentSource.areaOf(row,parsed.master)).filter(Boolean))].sort(sortAreas);
+                    if(!areas.length)throw new Error('Denetim alanı belirlenemedi.');
+                    capImportPlan.push({...parsed,file,areas,date:window.CapCurrentSource.sourceDate({sourceFile:file.name})});
+                } catch (err) { errors.push(`${file.name}: ${err.message}`); }
             }
-            recalculateGlobalStateFromFiles();
-            renderFileList();
-            await yieldToBrowser();
-            refreshAllFilters();
-            await yieldToBrowser();
-            if(window.refreshCapPqLinkage)window.refreshCapPqLinkage({persist:false,silent:true});
-            if(typeof window.enrichPqMasterFromPqLibrary==='function')window.enrichPqMasterFromPqLibrary();
-            saveToLocalStorage({immediate:true});
-            const persisted=await flushPendingSystemSave(false);
-            await yieldToBrowser();
-            render();
-            if(typeof showAppRuntimeToast==='function') {
-                showAppRuntimeToast(`CAP ilerlemesi güncellendi (resmî EI / ziyaret sonucu değişmedi): ${importedFiles} dosya işlendi${replacedFiles?` · ${replacedFiles} kaynak yenilendi`:''} · ${totalPq} PQ · ${totalActions} eylem${persisted?' · Firebase kaydı doğrulandı':' · Firebase kaydı bekliyor'}.`, persisted?'success':'warn');
-            }
-        } catch(e) {
-            console.error(e);
-            alert('Word dosyasını okurken bir hata oluştu: ' + e.message);
         } finally {
-            hideLoading();
-            e.target.value = '';
+            capImportBusy = false;hideLoading();renderCapImportPlan();
+            status.textContent = errors.join('\n');
         }
-    });
-    
+    }
+
+    window.cancelCapImport = function() {
+        if (capImportBusy) return;
+        capImportPlan = [];
+        document.getElementById('capImportStatus').textContent = '';
+        renderCapImportPlan();
+    };
+
+    window.commitCapImport = async function() {
+        if (capImportBusy || !capImportPlan.length) return;
+        const uid=firebase.auth().currentUser?.uid;
+        if (!uid || !window.requireAccessPermission('system.write')) return;
+        const complete = document.getElementById('capImportFullCoverage').checked;
+        if (!complete) return alert('Dosyaların kapsadığı alanlar için tam CAP listesi olduğunu doğrulayın.');
+        const dates = [...document.querySelectorAll('[data-cap-source-date]')].map(el=>el.value);
+        if (dates.length !== capImportPlan.length || dates.some(date=>!date)) return alert('Her dosya için CAP kaynak tarihi seçin.');
+        capImportPlan.forEach((entry,i)=>{ entry.date=dates[i]; });
+        capImportBusy = true;
+        const button = document.getElementById('capImportConfirm');button.disabled=true;
+        const archive = document.getElementById('capImportArchive').checked;
+        const status = document.getElementById('capImportStatus'),messages=[];
+        showLoading('CAP kaynakları kaydediliyor...');
+        try {
+            const records=[];
+            for (const [i,entry] of capImportPlan.entries()) {
+                let documentId = '';
+                if (archive) {
+                    try {
+                        const doc=await window.ICADriveDocuments.archiveCapSourceDocument(entry.file,{areas:entry.areas,sourceDate:dates[i]});
+                        documentId=doc.id;
+                        messages.push(`${entry.file.name} Drive arşivine bağlandı.`);
+                    } catch (err) {
+                        documentId='';
+                        messages.push(`${entry.file.name} Drive’a arşivlenemedi. ${err.message}`);
+                    }
+                }
+                records.push({...entry,date:dates[i],documentId});
+            }
+            if(firebase.auth().currentUser?.uid!==uid||!window.hasAccessPermission('system.write'))throw new Error('Oturum veya yazma yetkisi değişti.');
+            if(systemSaveInFlight){status.textContent='Başka bir kayıt tamamlanıyor. Birkaç saniye sonra tekrar kaydedin.';return;}
+            const prior={rows:rawData,master:pqMasterData,files:loadedFiles,pending:systemSavePending};
+            rawData=rawData.map(row=>({...row}));
+            pqMasterData=Object.fromEntries(Object.entries(pqMasterData).map(([pq,metadata])=>[pq,{...metadata}]));
+            loadedFiles=new Set(loadedFiles);
+            const saveImport = async () => {
+                for (const entry of records) {
+                    const oldNotes = new Map(rawData.filter(r=>r.sourceFile===entry.file.name&&window.CapCurrentSource.sourceDate(r)===entry.date&&r.note).map(r=>[`${r.pq}|${r.step}`,r.note]));
+                    cleanupCapSourceBeforeReimport(entry.file.name,entry.date);
+                    for (const [pq,metadata] of Object.entries(entry.master)) {
+                        const existing = pqMasterData[pq] || {};
+                        const oldDate=existing.capSourceReportDate||window.CapCurrentSource.sourceDate({sourceFile:existing.capSourceFile});
+                        const capMetadata=metadata.capSourceFile&&(!oldDate||oldDate<=entry.date)?{...metadata,capSourceReportDate:entry.date}:{};
+                        pqMasterData[pq] = {...existing,...capMetadata,alan:existing.alan||metadata.alan,ce:existing.ce||metadata.ce||'',soru:existing.soru||metadata.soru||''};
+                    }
+                    for (const r of entry.rows) {
+                        rawData.push({...r,sourceReportDate:entry.date,note:oldNotes.get(`${r.pq}|${r.step}`)||'',...(entry.documentId?{sourceDocumentRegistryId:entry.documentId}:{})});
+                    }
+                    loadedFiles.add(entry.file.name);
+                }
+                recalculateGlobalStateFromFiles();
+                if (typeof window.refreshCapPqLinkage==='function') window.refreshCapPqLinkage({persist:false,silent:true});
+                if (typeof window.enrichPqMasterFromPqLibrary==='function') window.enrichPqMasterFromPqLibrary();
+                if(!await flushPendingSystemSave(false))throw new Error('Firebase’e kaydedilemedi. Yeniden deneyebilirsiniz.');
+            };
+            try { await saveImport(); }
+            catch(err) {
+                rawData=prior.rows;pqMasterData=prior.master;loadedFiles=prior.files;
+                recalculateGlobalStateFromFiles();systemSavePending=prior.pending;
+                if(prior.pending)saveToLocalStorage();
+                updateSystemConnectionBadge();
+                throw err;
+            }
+            capImportPlan=[];
+            renderFileList();refreshAllFilters();render();
+            status.textContent=[`${records.length} CAP kaynağı Firebase’e kaydedildi.`,...messages].join('\n');
+        } catch (err) { status.textContent=[...messages,err.message].join('\n'); }
+        finally { capImportBusy=false;hideLoading();renderCapImportPlan(); }
+    };
+
+    document.getElementById('docxInput').addEventListener('change', prepareCapImport);
+
     // PQ EK BİLGİ / TR-FALLBACK EXCEL OKUMASI
     document.getElementById('excelInput').addEventListener('change', async (e) => {
         const file = e.target.files[0];
@@ -1989,15 +2120,16 @@ const I18N = {
     }
 
     function getFilteredData() { 
-        if (rawData.length === 0) return []; 
+        const rows = getCurrentCapRows();
+        if (rows.length === 0) return [];
         const search = document.getElementById('searchInput').value.toLowerCase(); 
         const statusVals = getCheckedValues('statusFilterList'); const pqStatusVals = getCheckedValues('pqStatusFilterList'); const personVals = getCheckedValues('personFilterList'); const typeVals = getCheckedValues('typeFilterList'); const officeVals = getCheckedValues('officeFilterList'); const areaVals = getCheckedValues('areaFilterList'); const ceVals = getCheckedValues('ceFilterList'); const icaoVals = getCheckedValues('icaoFilterList'); const icaoValidationVals = getCheckedValues('icaoValidationFilterList'); 
         const dateStart = document.getElementById('dateStart').value; const dateEnd = document.getElementById('dateEnd').value; let dStartObj = dateStart ? new Date(dateStart + "T00:00:00") : null; let dEndObj = dateEnd ? new Date(dateEnd + "T23:59:59") : null;
         const readyFilterKey = window.activeReadyFilter || null;
-        const readyFilterContext = readyFilterKey ? buildReadyFilterContext(rawData) : null;
-        const pqCompletionMap = {}; rawData.forEach(d => { if (pqCompletionMap[d.pq] === undefined) pqCompletionMap[d.pq] = true; if (getStatus(d).type !== 'done') pqCompletionMap[d.pq] = false; });
+        const readyFilterContext = readyFilterKey ? buildReadyFilterContext(rows) : null;
+        const pqCompletionMap = {}; rows.forEach(d => { if (pqCompletionMap[d.pq] === undefined) pqCompletionMap[d.pq] = true; if (getStatus(d).type !== 'done') pqCompletionMap[d.pq] = false; });
         
-        return rawData.filter(d => { 
+        return rows.filter(d => {
             const excel = pqMasterData[d.pq] || {}; const statType = getStatus(d).type; 
             const matchSearch = d.pq.includes(search) || d.action.toLowerCase().includes(search) || d.office.toLowerCase().includes(search) || (excel.bulgu && excel.bulgu.toLowerCase().includes(search)) || (excel.bulguTr && String(excel.bulguTr).toLocaleLowerCase('tr-TR').includes(search)) || (excel.soru && String(excel.soru).toLowerCase().includes(search)) || (excel.soruTr && String(excel.soruTr).toLocaleLowerCase('tr-TR').includes(search)) || (excel.sorumlu && excel.sorumlu.toLowerCase().includes(search)) || (excel.ce && excel.ce.toLowerCase().includes(search)) || (d.note && d.note.toLowerCase().includes(search)); 
             const matchStatus = statusVals.includes('all') || statusVals.includes(statType); 
@@ -2610,7 +2742,7 @@ const I18N = {
         // Eylem-özel filtre yoksa Excel'de bulunup Word/CAP verisinde olmayan
         // PQ'lar da kalite kapsamına alınır.
         if (!dqHasActionScopedFilters()) {
-            const rawPqs = new Set(rawData.map(row => row.pq));
+            const rawPqs = new Set(getCurrentCapRows().map(row => row.pq));
             Object.keys(pqMasterData || {}).forEach(pq => {
                 const master = pqMasterData[pq] || {};
                 if (!rawPqs.has(pq) && dqMasterMatchesFilters(pq, master)) pqs.add(pq);
@@ -2989,7 +3121,7 @@ const I18N = {
     };
 
     window.openDataQualityIssue = function(pq) {
-        if (rawData.some(row => row.pq === pq)) {
+        if (getCurrentCapRows().some(row => row.pq === pq)) {
             openSmartPQ(pq);
             return;
         }
@@ -3886,7 +4018,7 @@ const I18N = {
             const candidate=window.buildVisitCurrentSourceCandidates(visit,((visit||{}).scope||{}).projectionDate||null).find(x=>String(x.pq)===String(pq));
             if(candidate) current=(candidate.actionItems||[]).filter(isUsableCapStep).map(r=>({step:r.step||'',action:r.action||'',office:r.office||'',evidenceReference:r.evidenceReference||'',estDate:r.estDate||'',progress:r.progress||'',statusLabel:r.statusLabel||(getStatus(r)||{}).label||''}));
         }
-        if(!current.length) current=(rawData||[]).filter(r=>String(r.pq)===String(pq)&&isUsableCapStep(r)).map(r=>({step:r.step||'',action:r.action||'',office:r.office||'',evidenceReference:r.evidenceReference||'',estDate:r.estDate||'',progress:r.progress||'',statusLabel:(getStatus(r)||{}).label||''}));
+        if(!current.length) current=getCurrentCapRows().filter(r=>String(r.pq)===String(pq)&&isUsableCapStep(r)).map(r=>({step:r.step||'',action:r.action||'',office:r.office||'',evidenceReference:r.evidenceReference||'',estDate:r.estDate||'',progress:r.progress||'',statusLabel:(getStatus(r)||{}).label||''}));
         if(current.length)return current.sort((a,b)=>compareVisitPdfNumberValues(a.step,b.step));
         return getVisitScopeStoredSteps(visit).filter(s=>String(s.pq)===String(pq)).map(s=>({...s,evidenceReference:s.evidenceReference||''})).sort((a,b)=>compareVisitPdfNumberValues(a.step,b.step));
     }
@@ -3909,7 +4041,7 @@ const I18N = {
         // ICVM başlangıç noktası 2024 CMAA değil, sisteme yüklenmiş son ICAO validasyonları sonrası resmî durumdur.
         // buildEIProjectionModel(): resmî değerleri State Snapshot üzerinden, CAP projeksiyonunu ayrı katmanda işler
         // 2024 base satisfactory sayısına ekleyerek aynı sonucu üretir. Böylece Excel formül cache'ine bağımlılık kalkar.
-        try{return buildEIProjectionModel(rawData||[]);}catch(err){console.warn('ICVM resmî baseline modeli oluşturulamadı:',err);return null;}
+        try{return buildEIProjectionModel(getCurrentCapRows());}catch(err){console.warn('ICVM resmî baseline modeli oluşturulamadı:',err);return null;}
     }
     function getIcaoOfficialBaselineSat(area,baselineModel=null){
         const key=normalizeAreaKey(area),model=baselineModel||getIcaoOfficialBaselineModel();
@@ -5036,11 +5168,10 @@ const I18N = {
         for (const key of keys) if (master && master[key] !== undefined && master[key] !== null && String(master[key]).trim()) return String(master[key]);
         return '';
     }
-    function getVisitScopePqMetadata(pq, master = {}, sourceRows = []) {
+    function getVisitScopePqMetadata(pq, master = {}, sourceRows = [], catalogRecord = null) {
         const rowArea = (sourceRows.find(row => row && (row.area || row.alan)) || {});
         const areaHint = normalizeAreaKey(master.alan || rowArea.area || rowArea.alan || '');
-        const resolved = getIcaoPqLibraryRecordForReference(pq, areaHint);
-        const record = resolved.record || {};
+        const record = catalogRecord || getIcaoPqLibraryRecordForReference(pq, areaHint).record || {};
         const area = normalizeAreaKey(record.area || record.alan || areaHint || 'DİĞER');
         const verificationTypeCode = firstCommonVerificationType(collectPqVerificationValues(record)) || getCommonVerificationType(pq, area);
         return {
@@ -5099,6 +5230,7 @@ const I18N = {
     }
     function resolveVisitScopePoolFilter(visit) {
         const el=document.getElementById('visitScopePoolFilter'), value=(el&&el.value)||'auto';
+        if (value === 'catalog' && isIcaoOfficialVisit(visit)) return 'all';
         if (value !== 'auto') return value;
         return 'all';
     }
@@ -5107,6 +5239,8 @@ const I18N = {
         const source=Array.isArray(baseCandidates)?baseCandidates:buildVisitScopeCandidates();
         return source.filter(item=>{
             if(pool==='open_cap') return visitScopeHasOpenIcaoCap(item,visit);
+            if(pool==='catalog') return !!item.catalogRef;
+            if(pool==='all'&&item.catalogOnly) return false;
             if(pool==='nonvalidated') { const rec=(typeof getIcaoValidationForPq==='function'?getIcaoValidationForPq(visit,item.pq):null); return !window.IcaoVisitOutcomes.final(rec); }
             return true;
         });
@@ -5272,6 +5406,8 @@ const I18N = {
         if (!visit) { list.innerHTML='<div class="visit-scope-empty">Kapsam oluşturmak için bir ziyaret seçiniz.</div>'; updateVisitScopeKpis([]); return; }
         const referenceNote=document.getElementById('visitScopePqReferenceNote');
         if(referenceNote&&window.isIcaoPqLibraryLoaded?.()){referenceNote.hidden=true;referenceNote.textContent='';}
+        const catalogOption=document.querySelector('#visitScopePoolFilter option[value="catalog"]');
+        if(catalogOption)catalogOption.hidden=catalogOption.disabled=isIcaoOfficialVisit(visit);
         const allCandidates=buildVisitScopeCandidates();
         const poolCandidates=getVisitScopePoolCandidates(visit,allCandidates);
         updateVisitScopeVerificationFilterCounts(poolCandidates);
@@ -6678,7 +6814,7 @@ const I18N = {
     }
 
     window.togglePQ = function(id) { let dRow = document.getElementById('detail-'+id); let hRow = document.getElementById('head-'+id); if(dRow.classList.contains('active')) { dRow.classList.remove('active'); hRow.classList.remove('active'); } else { dRow.classList.add('active'); hRow.classList.add('active'); } };
-    window.updateNote = function(pq, step, val) { let item = rawData.find(x => x.pq === pq && x.step === step); if(item) { item.note = val; saveToLocalStorage(); if(document.getElementById('tab-report').classList.contains('active')) updateReportPreview(); } }
+    window.updateNote = function(pq, step, val) { let item = getCurrentCapRows().find(x => x.pq === pq && x.step === step); if(item) { item.note = val; saveToLocalStorage(); if(document.getElementById('tab-report').classList.contains('active')) updateReportPreview(); } }
     window.toggleDailyReport = function(pq, step, isChecked) { let key = pq + "|" + step; if (isChecked) dailyReviewedSet.add(key); else dailyReviewedSet.delete(key); saveToLocalStorage(); if(document.getElementById('tab-report').classList.contains('active')) updateReportPreview(); }
     window.toggleDailyReportPQ = function(pq, isChecked) { if(isChecked) dailyReviewedPQs.add(pq); else dailyReviewedPQs.delete(pq); saveToLocalStorage(); if(document.getElementById('tab-report').classList.contains('active')) updateReportPreview(); }
     window.updatePQNote = function(pq, val) { dailyPQNotes[pq] = val; saveToLocalStorage(); if(document.getElementById('tab-report').classList.contains('active')) updateReportPreview(); }
@@ -6866,7 +7002,7 @@ const I18N = {
         const m = pqMasterData[d.pq] || {};
         const status = getKanbanActionStatus(d);
         const days = getKanbanDaysInfo(d, status.type);
-        const pqItems = rawData.filter(x => x.pq === d.pq);
+        const pqItems = getCurrentCapRows().filter(x => x.pq === d.pq);
         const pqMetrics = getPQKanbanMetrics(d.pq, pqItems);
         const tagsHtml = generateSmartTags(d.action || '', m.ce || '');
         const actionText = escapeHtml((d.action || '').substring(0, 170)) + ((d.action || '').length > 170 ? '...' : '');
@@ -6910,7 +7046,7 @@ const I18N = {
     function buildKanbanPQItems(filteredData) {
         const selectedPQs = new Set((filteredData || []).map(d => d.pq));
         const groups = {};
-        rawData.forEach(d => { if (selectedPQs.has(d.pq)) { if (!groups[d.pq]) groups[d.pq] = []; groups[d.pq].push(d); } });
+        getCurrentCapRows().forEach(d => { if (selectedPQs.has(d.pq)) { if (!groups[d.pq]) groups[d.pq] = []; groups[d.pq].push(d); } });
         return Object.keys(groups).map(pq => getPQKanbanMetrics(pq, groups[pq]));
     }
 
@@ -7373,11 +7509,7 @@ const I18N = {
     }
 
     function isUsableCapStep(item) {
-        if (!item || item.isEmptyCap) return false;
-        if (item.step === "-") return false;
-        let action = (item.action || "").toString().trim();
-        if (!action || action.includes("OLF üzerinde CAP")) return false;
-        return true;
+        return window.CapCurrentSource.usable(item);
     }
 
     function getPQClosureInfo(pq, items) {
@@ -7412,7 +7544,7 @@ const I18N = {
     function expandFilteredRowsToFullPqGroups(filteredData) {
         if (!filteredData || filteredData.length === 0) return [];
         let selectedPQs = new Set(filteredData.map(d => d.pq));
-        return rawData.filter(d => selectedPQs.has(d.pq));
+        return getCurrentCapRows().filter(d => selectedPQs.has(d.pq));
     }
 
     function addPQToBucket(bucket, field, pq, date) {
@@ -8182,8 +8314,8 @@ const I18N = {
         const visit=getLatestDashboardIcaoVisitSummary();
         const result={release:APP_RELEASE.label,verificationTypeSample:null,officialVisit:visit?{name:visit.visit.visitName||visit.visit.icaoVisitType,scope:visit.scopeCount,satisfactory:visit.satisfactory,notSatisfactory:visit.notSatisfactory,followUp:visit.followUp,notEvaluated:visit.notEvaluated,draftEi:visit.impact?visit.impact.newPct:null,newSat:visit.impact?visit.impact.newSat:null,total:visit.impact?visit.impact.total:null}:null,pendingNoticeUsesVisit:!!visit};
         try{const first=Object.keys(pqMasterData||{})[0];if(first)result.verificationTypeSample={pq:first,type:getCommonVerificationType(first)};}catch(_){}
-        result.passed=APP_RELEASE.label.includes('RC1.4.23')&&(!visit||visit.scopeCount>=visit.satisfactory);
-        console.log('RC1.4.23 dashboard öz denetimi:',result);return result;
+        result.passed=APP_RELEASE.label.includes('RC1.4.24')&&(!visit||visit.scopeCount>=visit.satisfactory);
+        console.log('RC1.4.24 dashboard öz denetimi:',result);return result;
     };
 
     window.runSimulator = function() {
@@ -8191,7 +8323,7 @@ const I18N = {
         let target = parseInt(document.getElementById('simTargetSelect').value, 10);
         if(Object.keys(baseEIData).length === 0) { alert("EI Referans (Excel) verisi bulunamadı!"); return; }
 
-        let model = buildEIProjectionModel(rawData);
+        let model = buildEIProjectionModel(getCurrentCapRows());
         let bucket = getBucketForArea(model, area);
         let resEl = document.getElementById('simResult');
         resEl.style.display = 'block';
@@ -8231,8 +8363,8 @@ const I18N = {
     };
 
     function computeDateSimulation(area, targetDate) {
-        let groups = groupRowsByPQ(rawData);
-        let model = buildEIProjectionModel(rawData);
+        let groups = groupRowsByPQ(getCurrentCapRows());
+        let model = buildEIProjectionModel(getCurrentCapRows());
         let bucket = getBucketForArea(model, area);
         if (!bucket || bucket.total === 0) return null;
 
@@ -8331,7 +8463,7 @@ const I18N = {
     }
 
     function getManagerReportScopeRows() {
-        const filtered = (typeof getFilteredData === 'function') ? getFilteredData() : rawData;
+        const filtered = (typeof getFilteredData === 'function') ? getFilteredData() : getCurrentCapRows();
         const expanded = expandFilteredRowsToFullPqGroups(filtered);
         return expanded.length ? expanded : filtered;
     }
@@ -8348,7 +8480,7 @@ const I18N = {
     }
 
     function buildManagerReportBundle() {
-        const scopeRows = rawData || [];
+        const scopeRows = getCurrentCapRows();
         const filteredScopeRows = getManagerReportScopeRows();
         const analysis = getSnapshotAnalysis({ rawData: scopeRows, pqMasterData: pqMasterData, baseEIData: baseEIData, dailyReviewedPQs: [], reportTimestamp: Date.now(), note: 'Güncel Durum' });
         const support = buildTrendDecisionSupport({ analysisB: analysis, newClosed: [] });
@@ -8424,7 +8556,7 @@ const I18N = {
     }
 
     function getManagerEiPhaseRows(bundle) {
-        const a = bundle && bundle.analysis ? bundle.analysis : getSnapshotAnalysis({ rawData: rawData, pqMasterData: pqMasterData, baseEIData: baseEIData, dailyReviewedPQs: [], reportTimestamp: Date.now(), note: 'Güncel Durum' });
+        const a = bundle && bundle.analysis ? bundle.analysis : getSnapshotAnalysis({ rawData: getCurrentCapRows(), pqMasterData: pqMasterData, baseEIData: baseEIData, dailyReviewedPQs: [], reportTimestamp: Date.now(), note: 'Güncel Durum' });
         const total = a.totalEI || 0;
         const baseSat = a.baseSat || 0;
         const officialSat = (a.afterValidationSat !== undefined && a.afterValidationSat !== null) ? a.afterValidationSat : (a.baseSat || 0) + (a.icaoClosed || 0);
@@ -8937,7 +9069,7 @@ const I18N = {
     }
     function buildExecutiveSummaryRows(scopeRows) {
         const rows = scopeRows || getFilteredData();
-        const analytics = buildCommonCalculationModel(rows, { includeEI: true, eiRows: rawData });
+        const analytics = buildCommonCalculationModel(rows, { includeEI: true, eiRows: getCurrentCapRows() });
         const model = analytics.ei;
         const currentEI = model && model.scope.total ? pctText(ratioPct(getBucketCurrentSat(model.scope), model.scope.total)) : 'EI verisi yok';
         const projectedEI = model && model.scope.total ? pctText(ratioPct(getBucketProjectedSat(model.scope), model.scope.total)) : 'EI verisi yok';
@@ -9202,7 +9334,7 @@ const I18N = {
 
     function buildEIOverviewRows(sourceRows) {
         if (!Object.keys(baseEIData).length) return [];
-        const model = buildEIProjectionModel(sourceRows || rawData);
+        const model = buildEIProjectionModel(sourceRows || getCurrentCapRows());
         const rows = [];
         const pushBucket = (key, bucket) => {
             if (!bucket || !bucket.total) return;
@@ -9352,7 +9484,7 @@ ${formatOfficialEiDelta(delta)}`,fontSize:8});
     function buildDashboardKpiRows(rows) {
         const scopeRows = rows || getFilteredData();
         const analytics = buildCommonCalculationModel(scopeRows);
-        const ei = buildEIOverviewRows(rawData)[0] || {};
+        const ei = buildEIOverviewRows(getCurrentCapRows())[0] || {};
         return [
             { 'Metrik': 'Veri Tarihi', 'Değer': getReportDateText(), 'Yorum': 'Word export tarihi esas alınır.' },
             { 'Metrik': 'Ekrandaki PQ', 'Değer': analytics.pq.total, 'Yorum': 'Aktif filtre kapsamındaki benzersiz PQ.' },
@@ -9388,7 +9520,7 @@ ${formatOfficialEiDelta(delta)}`,fontSize:8});
     function buildMilestoneMatrixRows(sourceRows) {
         if (!Object.keys(baseEIData).length) return [];
         const projectionRows = expandFilteredRowsToFullPqGroups(sourceRows || getFilteredData());
-        const model = buildEIProjectionModel(projectionRows.length ? projectionRows : rawData);
+        const model = buildEIProjectionModel(projectionRows.length ? projectionRows : getCurrentCapRows());
         const tasks = model.validationTasks || [];
         const rows = [];
         const pushBucket = (scopeName, bucket) => {
@@ -9423,7 +9555,7 @@ ${formatOfficialEiDelta(delta)}`,fontSize:8});
     function buildMilestoneGapRows(sourceRows) {
         if (!Object.keys(baseEIData).length) return [];
         const projectionRows = expandFilteredRowsToFullPqGroups(sourceRows || getFilteredData());
-        const model = buildEIProjectionModel(projectionRows.length ? projectionRows : rawData);
+        const model = buildEIProjectionModel(projectionRows.length ? projectionRows : getCurrentCapRows());
         const tasks = model.validationTasks || [];
         const out = [];
         const scan = (scopeName, bucket) => {
@@ -9455,7 +9587,7 @@ ${formatOfficialEiDelta(delta)}`,fontSize:8});
     function buildMilestoneContributionRows(sourceRows) {
         if (!Object.keys(baseEIData).length) return [];
         const projectionRows = expandFilteredRowsToFullPqGroups(sourceRows || getFilteredData());
-        const model = buildEIProjectionModel(projectionRows.length ? projectionRows : rawData);
+        const model = buildEIProjectionModel(projectionRows.length ? projectionRows : getCurrentCapRows());
         const rows = [];
         Object.keys(model.areas).sort(sortAreas).forEach(area => {
             const bucket = model.areas[area];
@@ -9496,7 +9628,7 @@ ${formatOfficialEiDelta(delta)}`,fontSize:8});
 
     function buildAreaScorecardRows(rows) {
         const base = buildAreaExportRows(rows || getFilteredData());
-        const eiRows = buildEIOverviewRows(rawData).filter(r => r['Kapsam'] !== 'TÜRKİYE GENELİ');
+        const eiRows = buildEIOverviewRows(getCurrentCapRows()).filter(r => r['Kapsam'] !== 'TÜRKİYE GENELİ');
         const eiMap = {}; eiRows.forEach(r => eiMap[normalizeAreaKey(r['Kapsam'])] = r);
         return base.map(r => {
             const ei = eiMap[normalizeAreaKey(r['Denetim Alanı'])] || {};
@@ -9593,7 +9725,7 @@ ${formatOfficialEiDelta(delta)}`,fontSize:8});
             ], ['auto','auto','auto','*','auto','auto'], {maxRows:15}));
         } else if (ctx.mode === 'dashboard') {
             skipDefaultDetail = true;
-            appendPdfTableSection(sections, 'EI Safhaları', buildEIOverviewRows(rawData).slice(0, 12), [
+            appendPdfTableSection(sections, 'EI Safhaları', buildEIOverviewRows(getCurrentCapRows()).slice(0, 12), [
                 {key:'Kapsam', title:'Kapsam'}, {key:'CMAA EI', title:'CMAA'}, {key:'ICAO Validasyon EI', title:'Resmî EI'}, {key:'CAP Tamamlanmışlar Dahil EI', title:'Beklenen EI'}, {key:'Tüm CAP Potansiyel EI', title:'Potansiyel EI'}, {key:'Resmî Açık Bulgu', title:'Resmî Açık'}, {key:'Kapatılması Beklenen Bulgu', title:'Beklenen Kapanış'}
             ], ['*','auto','auto','auto','auto','auto','auto'], { maxRows: 12 });
             sections.push({text:'Öncelikli Gecikmeler', style:'sectionHeader'});
@@ -9780,7 +9912,7 @@ ${formatOfficialEiDelta(delta)}`,fontSize:8});
         const filteredRows = getFilteredData();
         const scopedFilteredRows = filteredRows.filter(d => strategicStepInAreas(d, areas));
         const selectedPqs = new Set(scopedFilteredRows.map(d => d.pq).filter(Boolean));
-        const expandedRows = rawData.filter(d => selectedPqs.has(d.pq) && strategicStepInAreas(d, areas));
+        const expandedRows = getCurrentCapRows().filter(d => selectedPqs.has(d.pq) && strategicStepInAreas(d, areas));
         const commonModel = buildCommonCalculationModel(expandedRows, {
             normalizeAreas: true,
             useUsableStepsForPqCompletion: true,
@@ -10390,6 +10522,7 @@ ${formatOfficialEiDelta(delta)}`,fontSize:8});
     function exportExcel() {
         const ctx = getActiveExportContext();
         if(ctx.mode==='dashboard'&&typeof window.exportDashboardOverviewExcel==='function'){window.exportDashboardOverviewExcel();return;}
+        if(ctx.mode==='manager'&&typeof window.exportReportingCenterExcel==='function'){window.exportReportingCenterExcel();return;}
         if (ctx.mode === 'trend') { exportTrendExcel(); return; }
         if (ctx.mode === 'actions' && typeof window.exportActionCenterExcel==='function') { window.exportActionCenterExcel(); return; }
         if (ctx.mode === 'notifications' && typeof window.exportNotificationCenterExcel==='function') { window.exportNotificationCenterExcel(); return; }
@@ -10416,7 +10549,6 @@ ${formatOfficialEiDelta(delta)}`,fontSize:8});
         addJsonSheet(wb, 'Rapor_Baglamı', buildFilterContextRows(ctx));
 
         if (ctx.mode === 'manager') {
-            if(typeof window.exportReportingCenterExcel==='function' && document.getElementById('reportCenterRoot')) { window.exportReportingCenterExcel(); return; }
             const bundle = buildManagerReportBundle();
             const support = bundle.support;
             addJsonSheet(wb, 'Yonetici_Brifingi', buildManagerReportExcelRows(bundle));
@@ -10428,7 +10560,7 @@ ${formatOfficialEiDelta(delta)}`,fontSize:8});
             addJsonSheet(wb, 'Yaklasan_Gorevler', (bundle.allUpcoming || bundle.upcoming).map(d => buildActionExportRowFull(d, { mode: 'upcoming' })));
             addJsonSheet(wb, 'Gecmis_Gorevler', (bundle.allPast || bundle.past).map(d => buildActionExportRowFull(d, { mode: 'past' })));
             addJsonSheet(wb, 'Tarih_Riski', (bundle.allMissingDateRows || bundle.missingDateRows).map(d => buildActionExportRowFull(d)));
-            addJsonSheet(wb, 'Secili_PQlar', buildPQExportRows(rawData.filter(d => bundle.selectedPQs.includes(d.pq))));
+            addJsonSheet(wb, 'Secili_PQlar', buildPQExportRows(getCurrentCapRows().filter(d => bundle.selectedPQs.includes(d.pq))));
             downloadReportWorkbook(wb, ctx.fileName); return;
         }
         if (ctx.mode === 'kanban') {
@@ -10460,7 +10592,7 @@ ${formatOfficialEiDelta(delta)}`,fontSize:8});
                 addJsonSheet(wb, 'ICAO_Resmi_EI_Overall', buildOfficialEiOverallExportRows(officialEiCfg));
                 addJsonSheet(wb, 'ICAO_Resmi_EI_Degisim', buildOfficialEiComparisonExportRows(officialEiCfg));
             }
-            addJsonSheet(wb, 'EI_Safhalari', buildEIOverviewRows(rawData));
+            addJsonSheet(wb, 'EI_Safhalari', buildEIOverviewRows(getCurrentCapRows()));
             addJsonSheet(wb, 'Alan_Karnesi', buildAreaScorecardRows(ctx.rows));
             addJsonSheet(wb, 'PQ_Ozeti', buildPQExportRows(ctx.rows));
             addJsonSheet(wb, 'Gecikmis_Oncelik', getTopDelayedRows(ctx.rows, 100).map(d => buildActionExportRowFull(d, { mode:'past' })));
@@ -10475,14 +10607,14 @@ ${formatOfficialEiDelta(delta)}`,fontSize:8});
             addJsonSheet(wb, 'Ulasilamayan_Hedefler', buildMilestoneGapRows(ctx.rows));
             addJsonSheet(wb, 'Hedefe_Katki_PQ', buildMilestoneContributionRows(ctx.rows));
             addJsonSheet(wb, 'Tarih_Simulasyonu', buildDateSimulationRowsFromUi());
-            addJsonSheet(wb, 'EI_Safhalari', buildEIOverviewRows(rawData));
+            addJsonSheet(wb, 'EI_Safhalari', buildEIOverviewRows(getCurrentCapRows()));
             addJsonSheet(wb, 'CAP_Detay_Tam_Metin', ctx.rows.map(d => buildActionExportRowFull(d)));
             downloadReportWorkbook(wb, ctx.fileName); return;
         }
 
         if (ctx.mode === 'summary') {
             addJsonSheet(wb, 'Alan_Karnesi', buildAreaScorecardRows(ctx.rows));
-            addJsonSheet(wb, 'Alan_EI', buildEIOverviewRows(rawData).filter(r => r['Kapsam'] !== 'TÜRKİYE GENELİ'));
+            addJsonSheet(wb, 'Alan_EI', buildEIOverviewRows(getCurrentCapRows()).filter(r => r['Kapsam'] !== 'TÜRKİYE GENELİ'));
             addJsonSheet(wb, 'Alan_Gecikme_Ozeti', buildTaskAreaSummaryRows(getTopDelayedRows(ctx.rows, 100000), 'past'));
             addJsonSheet(wb, 'Alan_PQ_Detay', buildPQExportRows(ctx.rows));
             addJsonSheet(wb, 'Alan_CAP_Detay', ctx.rows.map(d => buildActionExportRowFull(d)));
@@ -10496,7 +10628,7 @@ ${formatOfficialEiDelta(delta)}`,fontSize:8});
             addJsonSheet(wb, 'CAP_Detay_Tam_Metin', ctx.rows.map(d => buildActionExportRowFull(d)));
             addJsonSheet(wb, 'Gecikmis_Eylemler', getTopDelayedRows(ctx.rows, 100000).map(d => buildActionExportRowFull(d, { mode:'past' })));
             addJsonSheet(wb, 'Tarih_Riski', getDateRiskRows(ctx.rows).map(d => buildActionExportRowFull(d)));
-            addJsonSheet(wb, 'EI_Ozeti', buildEIOverviewRows(rawData));
+            addJsonSheet(wb, 'EI_Ozeti', buildEIOverviewRows(getCurrentCapRows()));
             downloadReportWorkbook(wb, ctx.fileName); return;
         }
 
@@ -10515,7 +10647,7 @@ ${formatOfficialEiDelta(delta)}`,fontSize:8});
             addJsonSheet(wb, 'Yonetici_Ozeti', buildExecutiveSummaryRows(getFilteredData()));
             addJsonSheet(wb, 'Validasyon_Ozeti', buildIcaoValidationSummaryRows(ctx.rows));
             addJsonSheet(wb, 'Kapatilan_PQ_Detay', detailRows);
-            addJsonSheet(wb, 'EI_Etkisi', buildEIOverviewRows(rawData));
+            addJsonSheet(wb, 'EI_Etkisi', buildEIOverviewRows(getCurrentCapRows()));
             downloadReportWorkbook(wb, ctx.fileName); return;
         } else if (ctx.mode === 'empty') {
             detailRows = ctx.rows.map(issue => {
@@ -10539,7 +10671,7 @@ ${formatOfficialEiDelta(delta)}`,fontSize:8});
             addJsonSheet(wb, 'Yonetici_Ozeti', buildExecutiveSummaryRows(getFilteredData()));
             addJsonSheet(wb, 'CAP_Eksiklik_Ozeti', buildEmptyCapSummaryRows(ctx.rows));
             addJsonSheet(wb, 'CAP_Eksiklik_Detay', detailRows);
-            addJsonSheet(wb, 'EI_Safhalari', buildEIOverviewRows(rawData));
+            addJsonSheet(wb, 'EI_Safhalari', buildEIOverviewRows(getCurrentCapRows()));
             downloadReportWorkbook(wb, ctx.fileName); return;
         } else {
             detailRows = ctx.rows.map(d => buildActionExportRowFull(d, { mode: ctx.mode }));
@@ -10556,7 +10688,7 @@ ${formatOfficialEiDelta(delta)}`,fontSize:8});
             addJsonSheet(wb, 'PQ_Ozeti', buildPQExportRows(ctx.rows));
             addJsonSheet(wb, 'Alan_Ozeti', buildAreaScorecardRows(ctx.rows));
         }
-        addJsonSheet(wb, 'EI_Ozeti', buildEIOverviewRows(rawData));
+        addJsonSheet(wb, 'EI_Ozeti', buildEIOverviewRows(getCurrentCapRows()));
         downloadReportWorkbook(wb, ctx.fileName);
     }
 
@@ -10802,7 +10934,7 @@ Mevcut: ${issue.currentValue || 'Boş'}`), fontSize:8},
     window.restoreSelectedArchive = function(selectId = 'trendSelectA') {
         let sel = document.getElementById(selectId).value; if(!sel || sel === 'current') return alert("Geçerli bir arşiv seçin.");
         if(confirm("Mevcut çalışma verileriniz temizlenecek ve arşiv yüklenecektir. Devam edilsin mi?")) {
-            showLoading(); let arch = systemArchives[sel]; rawData = arch.rawData || []; baseEIData = arch.baseEIData || {}; pqMasterData = reconstructPqMaster(arch.pqMasterData || {}); stripLegacyPqMasterDecisionFields(pqMasterData); dailyReviewedPQs = new Set(arch.dailyReviewedPQs || []); dailyReviewedSet = new Set(); dailyPQNotes = {}; kanbanWorkflowStages = {}; if (Array.isArray(arch.kanbanWorkflowStages)) { arch.kanbanWorkflowStages.forEach(item => { if(item && item.key) kanbanWorkflowStages[item.key] = item.value; }); } else { kanbanWorkflowStages = arch.kanbanWorkflowStages || {}; } window.loadedWordAreas = new Set(); rawData.forEach(d => { let m = pqMasterData[d.pq]; if (m && m.alan) window.loadedWordAreas.add(m.alan.trim().toUpperCase()); }); if(window.refreshCapPqLinkage)window.refreshCapPqLinkage({persist:false,silent:true});
+            showLoading(); let arch = systemArchives[sel]; rawData = arch.rawData || []; baseEIData = arch.baseEIData || {}; pqMasterData = reconstructPqMaster(arch.pqMasterData || {}); stripLegacyPqMasterDecisionFields(pqMasterData); dailyReviewedPQs = new Set(arch.dailyReviewedPQs || []); dailyReviewedSet = new Set(); dailyPQNotes = {}; kanbanWorkflowStages = {}; if (Array.isArray(arch.kanbanWorkflowStages)) { arch.kanbanWorkflowStages.forEach(item => { if(item && item.key) kanbanWorkflowStages[item.key] = item.value; }); } else { kanbanWorkflowStages = arch.kanbanWorkflowStages || {}; } window.loadedWordAreas = new Set(); getCurrentCapRows().forEach(d => { let m = pqMasterData[d.pq]; if (m && m.alan) window.loadedWordAreas.add(m.alan.trim().toUpperCase()); }); if(window.refreshCapPqLinkage)window.refreshCapPqLinkage({persist:false,silent:true});
             loadedFiles = new Set(["[Arşiv] " + (arch.reportDateStr || arch.note)]); loadedExcelFile = "[Arşivden Gelen Master Veri]"; saveToLocalStorage(); hideLoading(); alert("Arşiv başarıyla yüklendi!"); switchTab('dashboard'); updateDynamicSubtitle(); refreshAllFilters(); renderFileList(); render();
         }
     };
@@ -10980,7 +11112,7 @@ Mevcut: ${issue.currentValue || 'Boş'}`), fontSize:8},
         dataObj = dataObj || {};
         let bEI = dataObj.baseEIData || {};
         let pMaster = reconstructPqMaster(dataObj.pqMasterData || {});
-        let rData = dataObj.rawData || [];
+        let rData = window.CapCurrentSource.select(dataObj.rawData || [], pMaster).rows;
         let dailySet = new Set(dataObj.dailyReviewedPQs || []);
         let asOf = new Date(dataObj.reportTimestamp || dataObj.timestamp || Date.now());
         asOf.setHours(0,0,0,0);
