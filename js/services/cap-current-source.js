@@ -20,10 +20,11 @@
     return AREAS[Number(text(row.pq).split('.')[0])-1]||'';
   }
   function usable(row){
-    return !!row&&!row.isEmptyCap&&text(row.action)!==''&&!/^(?:no cap|cap yok|n\/a|-)$/i.test(text(row.action));
+    const action=text(row?.action);
+    return !!row&&!row.isEmptyCap&&text(row.step)!=='-'&&action!==''&&!action.includes('OLF üzerinde CAP')&&!/^(?:no cap|cap yok|n\/a|-)$/i.test(action);
   }
   function completed(row){
-    const v=text(row.progress).toLocaleLowerCase('tr-TR');
+    const v=text(row?.progress).toLocaleLowerCase('tr-TR');
     if(/not\s+completed|incomplete|tamamlanmad|tamamlanmam/.test(v))return false;
     return /completed|tamamlandı|tamamlandi/.test(v)||/^(?:100\s*%?|%\s*100)$/.test(v);
   }
