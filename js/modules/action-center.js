@@ -49,7 +49,7 @@
   }
 
   function buildCapTasks(){
-    const source=sourceSnapshot(), raw=arr(source.rawData), master=obj(source.pqMasterData), tasks=[];
+    const source=sourceSnapshot(), raw=arr(source.currentCapRows??source.rawData), master=obj(source.pqMasterData), tasks=[];
     if(typeof window.buildCommonTaskTrackingModel!=='function')return tasks;
     let model;try{model=window.buildCommonTaskTrackingModel(raw,{upcomingDays:Number(state.settings.capLeadDays)||15});}catch(_){return tasks;}
     arr(model&&model.actionItems).forEach(a=>{

@@ -146,6 +146,14 @@
     window.cancelIcaoPqLibraryPreload=cancelIcaoPqLibraryPreload;
     window.addEventListener?.('online',()=>{if(pqDbLastSource!=='firebase')scheduleIcaoPqLibraryPreload();});
     window.loadIcaoPqLibrary=loadIcaoPqLibrary;
+    window.getActivePqCatalogRows=function(areas=PQDB_AREAS){
+        return areas.flatMap(area=>{
+            const active=pqDbActiveAreaRecord(area),edition=active&&icaoPqLibrary.editions[active.editionKey];
+            const areaData=edition?.areas?.[area];
+            return pqDbPqList(areaData).filter(p=>p&&p.pq&&!p.isDeleted).map(p=>({record:p,
+                ref:{pq:p.pq,area,editionKey:active.editionKey,year:edition.year||'',revision:edition.revision||'',instanceId:p.instanceId||'',conceptId:p.conceptId||''}}));
+        });
+    };
     window.getIcaoPqLibrarySnapshot=function(){return icaoPqLibrary||{editions:{},activeByArea:{}};};
     window.isIcaoPqLibraryLoaded=function(){return pqDbLoaded===true;};
 

@@ -46,15 +46,19 @@
         return safeKey(cid||`${area}__${pq}`);
     }
 
-    function autoCandidateRows(){
-        const pqs=new Set((rawData||[]).map(r=>r&&r.pq).filter(Boolean));
+    function autoCandidateRows(sourceRows=window.CapCurrentSource.current().rows){
+        const grouped=new Map();
+        for(const row of sourceRows){
+            if(!row?.pq||!isUsableCapStep(row))continue;
+            if(!grouped.has(row.pq))grouped.set(row.pq,[]);
+            grouped.get(row.pq).push(row);
+        }
         const out=[];
-        for(const pq of pqs){
+        for(const [pq,rows] of grouped){
             const master=(pqMasterData||{})[pq]||{};
             const officiallySatisfactory=(typeof window.isPqEffectivelyOfficiallyClosed==='function'?window.isPqEffectivelyOfficiallyClosed(pq,master):master.isIcaoClosed===true);
             if(officiallySatisfactory)continue;
             const area=areaOf(pq);if(!AREAS.includes(area))continue;
-            const rows=usableRows(pq);if(!rows.length)continue;
             const statuses=rows.map(r=>typeof classifyCommonActionStatus==='function'?classifyCommonActionStatus(r):{code:''});
             const completedCode=((window.COMMON_ACTION_STATUS||{}).COMPLETED||{}).code||'completed';
             const allDone=statuses.length>0&&statuses.every(s=>s&&s.code===completedCode);
@@ -222,7 +226,7 @@
         el.innerHTML=`<div class="validation-dashboard-head"><div><b>🎯 Validasyon Hazırlığı</b><span>${rows.length} aday PQ · ${assigned.length} ziyarete atanmış · ${unassigned.length} atanmamış</span></div><button type="button" class="btn-outline" onclick="switchTab('validation-readiness')">Hazırlık Merkezini Aç</button></div><div class="validation-dashboard-grid"><div><strong>${ready.length}</strong><span>Hazır</span></div><div><strong>${assigned.length}</strong><span>Atanmış</span></div><div><strong>+${assignedDelta.toFixed(2)}</strong><span>Atanmış beklenen EI etkisi</span></div><div><strong>%${Math.min(100,current+assignedDelta).toFixed(2)}</strong><span>Atanmışlar başarılı olursa</span></div><div><strong>+${poolDelta.toFixed(2)}</strong><span>Tüm aday havuzu potansiyeli</span></div></div>${plans.length?`<div class="validation-dashboard-plans">${plans.slice(0,4).map(p=>`<span><b>${escapeHtml(p.name)}</b> · ${p.rows.length} PQ · +${p.delta.toFixed(2)}</span>`).join('')}</div>`:''}`;
     };
 
-    window.getValidationCandidateRows=function(){return autoCandidateRows();};
+    window.getValidationCandidateRows=function(sourceRows){return autoCandidateRows(sourceRows);};
     window.getValidationReadinessSummary=function(){const rows=autoCandidateRows();return{total:rows.length,ready:rows.filter(r=>r.effectiveStatus==='ready').length,assigned:rows.filter(r=>r.effectiveStatus==='assigned').length,hold:rows.filter(r=>r.effectiveStatus==='hold').length,unassigned:rows.filter(r=>!r.targetVisitId&&r.effectiveStatus!=='hold').length,overallPotential:rows.filter(r=>r.effectiveStatus!=='hold').reduce((s,r)=>s+r.overallDelta,0)};};
 
     window.openValidationReadinessEditor=function(key){

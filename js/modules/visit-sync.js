@@ -7,7 +7,7 @@
     function visitSyncNorm(v){return String(v===undefined||v===null?'':v).replace(/\s+/g,' ').trim();}
     function visitSyncStepNo(v){return visitSyncNorm(v).replace(/^step\s*/i,'').replace(/^adım\s*/i,'');}
     function visitSourceFileDateValue(name){const m=String(name||'').match(/(20\d{2})(\d{2})(\d{2})/);if(!m)return 0;const d=new Date(Number(m[1]),Number(m[2])-1,Number(m[3]));return isNaN(d)?0:d.getTime();}
-    function getVisitCurrentSourceReportDate(){let max=0;visitArrayValue(Array.from(loadedFiles||[])).forEach(f=>{max=Math.max(max,visitSourceFileDateValue(f));});rawData.forEach(r=>{max=Math.max(max,visitSourceFileDateValue((r||{}).sourceFile));});return max?new Date(max):(window_loadedReportDate instanceof Date?window_loadedReportDate:null);}
+    function getVisitCurrentSourceReportDate(){const date=window.CapCurrentSource?.current().dates.at(-1);return date?new Date(date+'T00:00:00'):(window_loadedReportDate instanceof Date?window_loadedReportDate:null);}
     function visitScopeStableStepKeyFromParts(pq,step,action){const p=visitSyncNorm(pq),s=visitSyncStepNo(step);return s?`${p}||STEP||${s}`:`${p}||ACTION||${visitSyncNorm(action).toLocaleLowerCase('tr').slice(0,180)}`;}
     window.visitScopeStableStepKey=function(row){row=row||{};return visitScopeStableStepKeyFromParts(row.pq,row.step,row.action||row.capText||row.actionText||'');};
     window.visitScopeStepKey=function(row){return visitScopeStableStepKey(row);};
@@ -31,18 +31,23 @@
         const areas=new Set(visitArrayValue(visit.areas).map(a=>visitSyncNorm(a).toUpperCase()));
         const latestRows=selectLatestVisitRows(),rowsByPq=new Map();
         latestRows.forEach(row=>{const key=String(row.pq);if(!rowsByPq.has(key))rowsByPq.set(key,[]);rowsByPq.get(key).push(row);});
-        const allPqs=new Set([...Object.keys(pqMasterData||{}),...latestRows.map(r=>r&&r.pq).filter(Boolean)]);
+        const catalogRows=typeof isIcaoOfficialVisit==='function'&&!isIcaoOfficialVisit(visit)
+            ?window.getActivePqCatalogRows?.(areas.size?[...areas]:undefined)||[]:[];
+        const catalog=new Map(catalogRows.map(x=>[x.record.pq,x]));
+        const allPqs=new Set([...Object.keys(pqMasterData||{}),...rowsByPq.keys(),...catalog.keys()]);
         const candidates=[];
         allPqs.forEach(pq=>{
-            const master=pqMasterData[pq]||{},sourceRows=rowsByPq.get(String(pq))||[];
-            const metadata=getVisitScopePqMetadata(pq,master,sourceRows),area=metadata.area;
+            const catalogMatch=catalog.get(pq),sourceRows=rowsByPq.get(String(pq))||[];
+            const master=pqMasterData[pq]||{};
+            const metadata=getVisitScopePqMetadata(pq,master,sourceRows,catalogMatch?.record),area=metadata.area;
             if(areas.size&&!areas.has(area))return;
             const pqStatus=classifyCommonPQStatus(pq,sourceRows,{projectionDate:projectionDate||null});
             const actionItems=sourceRows.filter(isUsableCapStep).map(row=>{
                 const cls=classifyCommonActionStatus(row,{projectionDate:projectionDate||null});
                 return {...row,statusCode:cls.code,statusLabel:cls.label,delayDays:cls.delayDays||0,daysLeft:cls.daysLeft,dueByProjection:!!cls.dueByProjection,parsedDate:cls.parsedDate||null,key:visitScopeStableStepKey(row),stableKey:visitScopeStableStepKey(row),legacyKey:visitScopeLegacyKey(row)};
             }).sort((a,b)=>String(a.step||'').localeCompare(String(b.step||''),'tr',{numeric:true}));
-            candidates.push({pq,master,area,statusCode:pqStatus.code,statusLabel:pqStatus.label,question:metadata.question,questionTr:visitScopeMasterText(master,['soruTr','questionTr','pqQuestionTr']),finding:visitScopeMasterText(master,['bulgu','finding','description']),findingTr:visitScopeMasterText(master,['bulguTr','findingTr','descriptionTr']),reviewEvidence:metadata.reviewEvidence,ce:metadata.ce,responsible:master.sorumlu||'',verificationType:metadata.verificationType,verificationTypeCode:metadata.verificationTypeCode,actionItems,lateSteps:actionItems.filter(a=>a.statusCode===COMMON_ACTION_STATUS.LATE.code).length,dateRiskSteps:actionItems.filter(a=>a.statusCode===COMMON_ACTION_STATUS.DATE_RISK.code).length,openSteps:actionItems.filter(a=>a.statusCode!==COMMON_ACTION_STATUS.COMPLETED.code).length});
+            const catalogRef=!actionItems.length?catalogMatch?.ref:null;
+            candidates.push({pq,master,area,catalogRef,catalogOnly:!!catalogRef&&!sourceRows.length&&!pqMasterData[pq],statusCode:pqStatus.code,statusLabel:catalogRef?'Katalog PQ · CAP adımı yok':pqStatus.label,question:metadata.question,questionTr:visitScopeMasterText(master,['soruTr','questionTr','pqQuestionTr']),finding:visitScopeMasterText(master,['bulgu','finding','description']),findingTr:visitScopeMasterText(master,['bulguTr','findingTr','descriptionTr']),reviewEvidence:metadata.reviewEvidence,ce:metadata.ce,responsible:master.sorumlu||'',verificationType:metadata.verificationType,verificationTypeCode:metadata.verificationTypeCode,actionItems,lateSteps:actionItems.filter(a=>a.statusCode===COMMON_ACTION_STATUS.LATE.code).length,dateRiskSteps:actionItems.filter(a=>a.statusCode===COMMON_ACTION_STATUS.DATE_RISK.code).length,openSteps:actionItems.filter(a=>a.statusCode!==COMMON_ACTION_STATUS.COMPLETED.code).length});
         });
         return candidates.sort((a,b)=>sortAreas(a.area,b.area)||sortPQs(a.pq,b.pq));
     };
@@ -59,8 +64,8 @@
         return {candidates,pqMap,stepMap};
     }
     function findCurrentVisitStep(stored,index){const key=visitScopeStableStepKey(stored),list=index.stepMap.get(key)||[];if(!list.length)return null;const exact=list.find(x=>visitSyncNorm(x.action.action)===visitSyncNorm(stored.action||stored.capText||stored.actionText));return exact||list[0];}
-    function currentPqSnapshot(item,now){const master=(typeof pqMasterData!=='undefined'&&pqMasterData&&pqMasterData[item.pq])||{},link=master.pqLink||item.pqLink||{};return {pq:item.pq,area:item.area,ce:item.ce,responsible:item.responsible,verificationType:item.verificationType,question:item.question,finding:item.finding,reviewEvidence:item.reviewEvidence,statusCode:item.statusCode,statusLabel:item.statusLabel,pqConceptId:link.pqConceptId||master.pqConceptId||'',pqLinkStatus:link.status||'',sourcePqRef:link.sourcePqRef||null,currentPqRef:link.currentPqRef||master.currentPqRef||null,sourceReportDate:visitScopeSourceDateIso(),snapshotAt:now};}
-    function currentStepSnapshot(item,action,now){return {key:visitScopeStableStepKey(action),stableKey:visitScopeStableStepKey(action),legacyKey:visitScopeLegacyKey(action),pq:item.pq,step:action.step,action:action.action,office:action.office,evidenceReference:action.evidenceReference||'',estDate:action.estDate,progress:action.progress,statusCode:action.statusCode,statusLabel:action.statusLabel,delayDays:action.delayDays||0,sourceFile:action.sourceFile||'',sourceReportDate:visitScopeSourceDateIso(),snapshotAt:now};}
+    function currentPqSnapshot(item,now){const catalogRef=item.catalogRef;const master=(typeof pqMasterData!=='undefined'&&pqMasterData&&pqMasterData[item.pq])||{},link=master.pqLink||item.pqLink||{};return {pq:item.pq,area:item.area,ce:item.ce,responsible:item.responsible,verificationType:item.verificationType,question:item.question,finding:item.finding,reviewEvidence:item.reviewEvidence,statusCode:item.statusCode,statusLabel:item.statusLabel,pqConceptId:catalogRef?.conceptId||link.pqConceptId||master.pqConceptId||'',pqLinkStatus:link.status||'',sourcePqRef:link.sourcePqRef||null,currentPqRef:catalogRef||link.currentPqRef||master.currentPqRef||null,...(catalogRef?{catalogPqRef:catalogRef,scopeSource:'pq_catalog'}:{}),sourceReportDate:window.CapCurrentSource?.current().sources.find(s=>s.area===item.area)?.date||null,snapshotAt:now};}
+    function currentStepSnapshot(item,action,now){return {key:visitScopeStableStepKey(action),stableKey:visitScopeStableStepKey(action),legacyKey:visitScopeLegacyKey(action),pq:item.pq,step:action.step,action:action.action,office:action.office,evidenceReference:action.evidenceReference||'',estDate:action.estDate,progress:action.progress,statusCode:action.statusCode,statusLabel:action.statusLabel,delayDays:action.delayDays||0,sourceFile:action.sourceFile||'',sourceReportDate:window.CapCurrentSource?.sourceDate(action)||null,snapshotAt:now};}
     function visitSnapshotChanges(oldObj,newObj,fields){return fields.filter(k=>visitSyncNorm((oldObj||{})[k])!==visitSyncNorm((newObj||{})[k])).map(k=>({field:k,label:VISIT_SYNC_FIELD_LABELS[k]||k,before:(oldObj||{})[k],after:(newObj||{})[k]}));}
     function compactVisitSnapshot(obj,fields){const out={};['pq','step','key','stableKey','sourceReportDate','snapshotAt'].concat(fields).forEach(k=>{if(obj&&obj[k]!==undefined)out[k]=obj[k];});return out;}
     window.visitFirebaseSafeValue = function visitFirebaseSafeValue(value){
@@ -90,6 +95,7 @@
         return {...existing,...current,revisions,lastSyncedAt:now,sourceState:'current'};
     }
     function resolveVisitPqCurrent(stored,index){
+        if(stored.catalogPqRef)return {...stored,sourceState:'catalog',sourceChanges:[],sourceStateLabel:'Ziyarette seçilen PQ sürümü'};
         const current=index.pqMap.get(String((stored||{}).pq||''));
         if(!rawData.length)return {...stored,sourceState:'unavailable',sourceChanges:[]};
         if(!current)return {...stored,sourceState:'removed',sourceChanges:[],sourceStateLabel:'Güncel kaynakta bulunamadı'};
@@ -129,7 +135,7 @@
         if(!getVisitScopeStoredPqs(visit).length&&!getVisitScopeStoredSteps(visit).length)return alert('Bu ziyaret için kaydedilmiş PQ/CAP kapsamı bulunmuyor. Önce kapsam oluşturunuz.');
         if((changed||removed||analysis.newSteps.length)&&!confirm(`Güncel kaynakla senkronizasyon özeti:\n${changed} değişen kayıt\n${removed} güncel kaynakta bulunamayan kayıt\n${analysis.newSteps.length} kapsamda olmayan yeni adım\n\nMevcut notlar, takipler ve danışmalar korunacaktır. Devam edilsin mi?`))return;
         const actor=getCurrentVisitUser(),now=new Date().toISOString(),index=visitCurrentIndex(visit);
-        const pqs=getVisitScopeStoredPqs(visit).map(old=>{const cur=index.pqMap.get(String(old.pq||''));if(!cur)return {...old,sourceState:'removed',lastSyncedAt:now};return mergeVisitSourceSnapshot(old,currentPqSnapshot(cur,now),VISIT_SYNC_PQ_FIELDS,now);});
+        const pqs=getVisitScopeStoredPqs(visit).map(old=>{if(old.catalogPqRef)return old;const cur=index.pqMap.get(String(old.pq||''));if(!cur)return {...old,sourceState:'removed',lastSyncedAt:now};return mergeVisitSourceSnapshot(old,currentPqSnapshot(cur,now),VISIT_SYNC_PQ_FIELDS,now);});
         const steps=getVisitScopeStoredSteps(visit).map(old=>{const found=findCurrentVisitStep(old,index);if(!found)return {...old,key:visitScopeStableStepKey(old),stableKey:visitScopeStableStepKey(old),sourceState:'removed',lastSyncedAt:now};return mergeVisitSourceSnapshot(old,currentStepSnapshot(found.candidate,found.action,now),VISIT_SYNC_STEP_FIELDS,now);});
         const history=visitArrayValue(((visit.scope||{}).sourceHistory)).slice(-29);history.push({timestamp:now,actor,sourceReportDate:visitScopeSourceDateIso(),changed,removed,newSteps:analysis.newSteps.length,summary:`${changed} değişen, ${removed} kaynakta bulunamayan, ${analysis.newSteps.length} yeni adım`});
         const scope={...(visit.scope||{}),pqs,steps,sourceSync:{lastSyncedAt:now,lastSyncedBy:actor,sourceReportDate:visitScopeSourceDateIso(),changed,removed,newSteps:analysis.newSteps.length,moduleVersion:'visit-current-source-sync-1'},sourceHistory:history,updatedAt:now,updatedBy:actor,moduleVersion:'visit-current-source-sync-1'};
@@ -151,7 +157,7 @@
 
     window.buildVisitScopeSnapshots=function(){
         const visit=getVisitScopeRecord(),candidates=buildVisitScopeCandidates(),now=new Date().toISOString(),index=visitCurrentIndex(visit),oldPqMap=new Map(getVisitScopeStoredPqs(visit).map(x=>[String(x.pq||''),x])),oldStepMap=new Map(getVisitScopeStoredSteps(visit).map(x=>[visitScopeStableStepKey(x),x]));
-        const pqs=[];visitScopeSelectedPqs.forEach(pq=>{const cur=index.pqMap.get(String(pq)),old=oldPqMap.get(String(pq));if(cur){const snap=currentPqSnapshot(cur,now);pqs.push(old?mergeVisitSourceSnapshot(old,snap,VISIT_SYNC_PQ_FIELDS,now):snap);}else if(old)pqs.push({...old,sourceState:'removed',lastSyncedAt:now});});
+        const pqs=[];visitScopeSelectedPqs.forEach(pq=>{const cur=index.pqMap.get(String(pq)),old=oldPqMap.get(String(pq));if(old?.catalogPqRef){pqs.push(old);return;}if(cur){const snap=currentPqSnapshot(cur,now);pqs.push(old?mergeVisitSourceSnapshot(old,snap,VISIT_SYNC_PQ_FIELDS,now):snap);}else if(old)pqs.push({...old,sourceState:'removed',lastSyncedAt:now});});
         const steps=[];visitScopeSelectedSteps.forEach(key=>{const old=oldStepMap.get(key),list=index.stepMap.get(key)||[],found=old?findCurrentVisitStep(old,index):(list[0]||null);if(found){const snap=currentStepSnapshot(found.candidate,found.action,now);steps.push(old?mergeVisitSourceSnapshot(old,snap,VISIT_SYNC_STEP_FIELDS,now):snap);}else if(old)steps.push({...old,key,stableKey:key,sourceState:'removed',lastSyncedAt:now});});
         return {pqs,steps};
     };

@@ -14,6 +14,7 @@
   const AREAS=['LEG','ORG','PEL','OPS','AIR','AIG','ANS','AGA'];
   const TYPE_LABELS={
     'pq-source':'PQ Kaynak Belgesi',
+    'cap-source':'CAP Kaynak Dosyası',
     'cap-evidence':'CAP Kaniti',
     'visit-evidence':'Ziyaret Kaniti',
     'icao-report':'ICAO Raporu / Resmi Belge',
@@ -61,7 +62,7 @@
     id:String(raw.id||id||''), provider:String(raw.provider||'google-drive'), source:String(raw.source||'link'),
     driveFileId:String(raw.driveFileId||''), name:String(raw.name||raw.fileName||''), mimeType:String(raw.mimeType||''), size:Number(raw.size||0)||0,
     sha256:String(raw.sha256||''), webViewLink:String(raw.webViewLink||raw.url||''), webContentLink:String(raw.webContentLink||''), folderId:String(raw.folderId||''),
-    documentType:String(raw.documentType||'other'), area:String(raw.area||'').toUpperCase(), pq:normalizePq(raw.pq||''), step:String(raw.step||''), pqConceptId:String(raw.pqConceptId||''),
+    documentType:String(raw.documentType||'other'), sourceDate:String(raw.sourceDate||''), auditAreas:toArray(raw.auditAreas), area:String(raw.area||'').toUpperCase(), pq:normalizePq(raw.pq||''), step:String(raw.step||''), pqConceptId:String(raw.pqConceptId||''),
     pqEditionKey:String(raw.pqEditionKey||''), pqDocumentId:String(raw.pqDocumentId||''), visitId:String(raw.visitId||''), visitName:String(raw.visitName||''),
     assessmentEventId:String(raw.assessmentEventId||''), officialEiRecordId:String(raw.officialEiRecordId||''),
     description:String(raw.description||''), tags:Array.isArray(raw.tags)?raw.tags:toArray(raw.tags), status:String(raw.status||'active'),
@@ -182,7 +183,7 @@
     state.folderCache.set('root',folder.id);toast(`Drive kok klasoru olusturuldu: ${folder.name||state.settings.rootFolderName}`,'ok');return folder.id;
   }
 
-  function typeFolderName(type){return ({'pq-source':'01_PQ_Kaynaklari','cap-evidence':'02_CAP_Kanitlari','visit-evidence':'03_Ziyaret_Kanitlari','icao-report':'04_ICAO_Raporlari','ei-source':'05_EI_OLF_Kaynaklari','other':'99_Diger'})[type]||'99_Diger';}
+  function typeFolderName(type){return ({'pq-source':'01_PQ_Kaynaklari','cap-source':'06_CAP_Kaynaklari','cap-evidence':'02_CAP_Kanitlari','visit-evidence':'03_Ziyaret_Kanitlari','icao-report':'04_ICAO_Raporlari','ei-source':'05_EI_OLF_Kaynaklari','other':'99_Diger'})[type]||'99_Diger';}
 
   async function ensureTypeFolder(type){
     const root=await ensureRootFolder(false),cacheKey=`type:${type}`;
@@ -201,7 +202,7 @@
     if(!file)throw new Error('Yuklenecek dosya secilmedi.');
     await ensureToken(false);
     const folderId=await ensureTypeFolder(meta.documentType||'other');
-    const metadata={name:file.name,parents:[folderId],appProperties:{usoapApp:'usoap-cma-cap-takip',documentType:String(meta.documentType||'other'),area:String(meta.area||''),pq:String(meta.pq||'')}};
+    const metadata={name:file.name,parents:[folderId],appProperties:{usoapApp:'usoap-cma-cap-takip',documentType:String(meta.documentType||'other'),area:String(meta.area||''),pq:String(meta.pq||''),...(meta.sha256?{sha256:meta.sha256}:{})}};
     const boundary='usoap_'+Math.random().toString(36).slice(2)+Date.now().toString(36);
     const body=new Blob([
       `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n`,JSON.stringify(metadata),
@@ -210,7 +211,7 @@
     ]);
     const fields='id,name,mimeType,size,webViewLink,webContentLink,createdTime,modifiedTime,parents';
     const result=await driveFetch(`${DRIVE_UPLOAD_API}?uploadType=multipart&fields=${encodeURIComponent(fields)}`,{method:'POST',headers:{'Content-Type':`multipart/related; boundary=${boundary}`},body},false);
-    return {...result,sha256:await sha256(file),folderId};
+    return {...result,sha256:meta.sha256||await sha256(file),folderId};
   }
 
   async function saveRecord(raw){
@@ -279,7 +280,7 @@
   function pqOptions(){try{return Object.keys(window.pqMasterData||pqMasterData||{}).sort((a,b)=>String(a).localeCompare(String(b),'tr',{numeric:true}));}catch(_){return[];}}
   function allRecords(){return Object.values(state.records||{}).filter(r=>r&&r.status!=='deleted').sort((a,b)=>String(b.updatedAt||b.createdAt).localeCompare(String(a.updatedAt||a.createdAt)));}
 
-  function associationText(r){const parts=[];if(r.area)parts.push(r.area);if(r.pq)parts.push('PQ '+r.pq);if(r.step)parts.push('Step '+r.step);if(r.visitName)parts.push(r.visitName);else if(r.visitId)parts.push('Ziyaret '+r.visitId);return parts.join(' · ')||'Genel';}
+  function associationText(r){const parts=[];if(r.area)parts.push(r.area);else if(r.auditAreas?.length)parts.push(r.auditAreas.join(', '));if(r.sourceDate)parts.push(r.sourceDate);if(r.pq)parts.push('PQ '+r.pq);if(r.step)parts.push('Step '+r.step);if(r.visitName)parts.push(r.visitName);else if(r.visitId)parts.push('Ziyaret '+r.visitId);return parts.join(' · ')||'Genel';}
   function typeLabel(t){return TYPE_LABELS[t]||t||'Diger';}
   function formatDate(v){if(!v)return'-';const d=new Date(v);return isNaN(d)?'-':d.toLocaleString('tr-TR',{dateStyle:'short',timeStyle:'short'});}
   function bytes(v){const n=Number(v||0);if(!n)return'-';if(n<1024)return n+' B';if(n<1024*1024)return(n/1024).toFixed(1)+' KB';return(n/1024/1024).toFixed(1)+' MB';}
@@ -366,6 +367,25 @@
   }
   function refresh(){loadHub(true).then(render);}
 
+  async function archiveCapSourceDocument(file,{areas=[],sourceDate=''}={}){
+    if(typeof window.hasAccessPermission==='function'&&!window.hasAccessPermission('documents.write'))throw new Error('Drive belge kaydı için yetki gerekiyor.');
+    await loadHub();
+    const hash=await sha256(file);
+    if(!hash)throw new Error('Dosyanın parmak izi hesaplanamadı.');
+    const existing=allRecords().find(r=>r.documentType==='cap-source'&&r.sha256===hash&&r.driveFileId);
+    if(existing)return existing;
+    if(!tokenUsable())throw new Error('Doküman & Kanıt Merkezi’nden Google Drive’a bağlanın.');
+    const meta={id:`cap_source_${hash}`,documentType:'cap-source',sha256:hash,area:areas.length===1?areas[0]:'',auditAreas:areas,sourceDate,description:'CAP aktarımının özgün kaynak dosyası'};
+    // Find an earlier upload even if the document registry write was interrupted.
+    const query=`trashed=false and appProperties has { key='documentType' and value='cap-source' } and appProperties has { key='sha256' and value='${hash}' }`;
+    const fields='files(id,name,mimeType,size,webViewLink,webContentLink,createdTime,modifiedTime,parents)';
+    const matches=await driveFetch(`${DRIVE_API}/files?q=${encodeURIComponent(query)}&fields=${encodeURIComponent(fields)}&pageSize=10`);
+    const uploaded=matches?.files?.[0];
+    const d=uploaded||await uploadFile(file,meta);
+    if(!d?.id)throw new Error('Drive dosya kimliği alınamadı.');
+    return saveRecord({...meta,provider:'google-drive',source:'upload',driveFileId:d.id,name:d.name||file.name,mimeType:d.mimeType||file.type,size:Number(d.size||file.size)||0,webViewLink:d.webViewLink||`https://drive.google.com/open?id=${d.id}`,webContentLink:d.webContentLink||'',folderId:d.folderId||d.parents?.[0]||'',driveCreatedTime:d.createdTime||'',driveModifiedTime:d.modifiedTime||''});
+  }
+
   async function archivePqSourceDocument(file,context={}){
     await loadHub();
     if(!state.settings.autoArchivePq||!tokenUsable())return null;
@@ -387,7 +407,7 @@
     }catch(err){console.warn('Dokuman merkezi auth dinleyicisi kurulamadi',err);}
   }
 
-  window.ICADriveDocuments={state,loadHub,render,refresh,connectDrive,disconnectDrive,saveSettingsFromUi,resetRootFolder,ensureRootFolder,uploadFromUi,registerLinkFromUi,removeRecord,copyLink,archivePqSourceDocument,extractDriveId,allRecords,isConfigured,tokenUsable,countForPq,countForVisit,openContext};
+  window.ICADriveDocuments={state,loadHub,render,refresh,connectDrive,disconnectDrive,saveSettingsFromUi,resetRootFolder,ensureRootFolder,uploadFromUi,registerLinkFromUi,removeRecord,copyLink,archivePqSourceDocument,archiveCapSourceDocument,extractDriveId,allRecords,isConfigured,tokenUsable,countForPq,countForVisit,openContext};
   window.renderDriveDocumentsCenter=async function(){await loadHub();render();};
   window.connectGoogleDrive=connectDrive;
   window.disconnectGoogleDrive=disconnectDrive;
