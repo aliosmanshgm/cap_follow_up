@@ -1,0 +1,16 @@
+RC1.4.24 CAP kaynakları, ortak raporlar ve iç ziyaret kapsamı
+27 Kasım 2026
+
+ZIP içindeki cap_follow_up klasörünün içeriğini mevcut proje klasörüne kopyalayın. Uygulamayı Ctrl+F5 ile açıp RC1.4.24 rozetini kontrol edin. Mevcut Firebase kuralları ve kayıtlarıyla çalışır.
+
+CAP portföyü, termin listeleri, Kanban, görevler ve raporlar her alanın geçerli CAP kaynağını aynı seçim kuralıyla okur. Farklı tarihli dosyalardaki eski adımlar tarihçede saklanır. Eski adımlar güncel sayaçlara ikinci kez eklenmez.
+
+Raporlama Merkezi’nde alan, ziyaret, CAP kaynak tarihi ve taslakların gösterimi seçilebilir. Rapor tarihi belgenin tarihidir. CAP kaynak tarihi ayrı bir seçimdir ve boşken her alanın en güncel kaynağı kullanılır. Önizleme, PDF, Word ve Excel aynı rapor içeriğini kullanır. Ziyaret hazırlık paketinde kapsam, adımlar, takipler ve danışma kayıtları da dosyalara girer. Eksik EI çizgi ile gösterilir, sıfır EI ayrı bir değerdir.
+
+Veri Yönetimi bölümünden CAP Word ya da CAP Excel dosyası seçin. Excel için CAP Excel şablonundaki CAP_Adimlari sayfasını kullanın. Önizlemede her dosyanın alanını, tarihini ve adım sayısını kontrol edin. Kaydederken dosyaların seçilen alanlara ait o tarihteki tam CAP listesini içerdiğini onaylayın. Aynı ad ve tarihteki dosya yeniden aktarılırsa o kaynak güncellenir. Ayrı tarihler geçmişte kalır.
+
+Dosya aslını arşivlemek için önce Doküman & Kanıt Merkezi’nde Google Drive’a bağlanın. Aktarım sırasında Google Drive arşivi seçilebilir. Dosya içeriği aynıysa kayıtlı Drive dosyası tekrar kullanılır. Drive’a erişilemezse CAP verisi kaydedilebilir ve arşiv uyarısı görünür. Bağlantıyı kurduktan sonra aynı dosyayı tekrar seçerek dosya bağlantısını ekleyebilirsiniz.
+
+İç ziyaret veya iç denetimin Hazırlık ekranında Kapsam havuzu menüsünden Katalogdan · CAP adımı olmayan PQ’lar seçeneğini açın. Alanın aktif katalog sürümündeki PQ’ları seçip kapsamı kaydedin. Ziyaret, seçilen PQ sürümüne bağlı kalır. Bu kapsam türü iç değerlendirme içindir.
+
+Otomatik kontroller, tarayıcı akışları ve indirilen PDF, Word ve Excel içerikleri yerel test verileriyle doğrulandı. Firebase ve Drive servisleri taklit edildi. Kurum hesabıyla canlı Drive yüklemesi yapılmadı.

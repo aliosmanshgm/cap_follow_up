@@ -1,8 +1,8 @@
 {
   "app": "USOAP CMA CAP Takip",
-  "version": "1.0.0-rc1.4.23",
+  "version": "1.0.0-rc1.4.24",
   "baseline": "index_visit_hub_pq_version_database(2).html",
-  "buildDate": "2026-11-17",
+  "buildDate": "2026-11-27",
   "features": [
     "assessment-event-model",
     "ei-snapshot-model",
@@ -155,7 +155,12 @@
     "draft-visit-ei-cache-isolation",
     "report-section-and-objection-page-breaks",
     "dashboard-reference-stage-card-separation",
-    "ei-manager-viewport-bounds"
+    "ei-manager-viewport-bounds",
+    "shared-cap-source-consumers",
+    "common-report-preview-pdf-docx-excel",
+    "cap-word-excel-import-preview",
+    "cap-source-drive-archive",
+    "internal-catalog-pq-scope"
   ],
   "architecture": {
     "index": "index.html",
@@ -192,6 +197,6 @@
     ]
   },
   "releaseChannel": "release-candidate",
-  "previousVersion": "1.0.0-rc1.4.22",
-  "cacheTag": "20261117-v1.0-rc1.4.23"
+  "previousVersion": "1.0.0-rc1.4.23",
+  "cacheTag": "20261127-v1.0-rc1.4.24"
 }

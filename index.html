@@ -13,7 +13,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.10/pdfmake.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.10/vfs_fonts.js"></script>
-    <link rel="stylesheet" href="css/app.css?v=20261117-v1.0-rc1.4.23">
+    <link rel="stylesheet" href="css/app.css?v=20261127-v1.0-rc1.4.24">
 </head>
 <body>
 
@@ -149,7 +149,7 @@
                 <button onclick="toggleFiltersPanel()" class="btn-outline header-primary-action">🔎 Filtreler</button>
                 <button type="button" id="activeScreenPdfBtn" onclick="exportPDF()" style="background:#dc2626;" title="Aktif ekranı PDF olarak dışa aktar">📄 Ekran PDF</button>
                 <button id="activeScreenExcelBtn" onclick="exportExcel()" style="background:#059669;" title="Aktif ekranı Excel olarak dışa aktar">📊 Ekran Excel</button>
-                <button type="button" id="appReleaseBadge" class="system-connection-badge ok release-badge" onclick="openSystemHealthModal()" title="Release Candidate sistem kontrolünü aç">RC1.4.23 · v1.0</button>
+                <button type="button" id="appReleaseBadge" class="system-connection-badge ok release-badge" onclick="openSystemHealthModal()" title="Release Candidate sistem kontrolünü aç">RC1.4.24 · v1.0</button>
                 <button type="button" id="systemConnectionBadge" class="system-connection-badge checking" onclick="openSystemHealthModal()" title="Sistem bağlantı ve kayıt durumunu görüntüle">⚪ Kontrol ediliyor</button>
                 <div class="more-actions-wrap">
                     <button class="btn-outline" onclick="toggleMoreActions(event)">⚙️ Diğer <span style="font-size:10px;">▼</span></button>
@@ -177,11 +177,22 @@
                 </div>
                 <div class="data-management-grid">
                     <section class="data-panel-card">
-                        <h4>1️⃣ CAP Word Raporları</h4>
-                        <label class="data-label" data-i18n="lblWord">CAP ilerleme Word dosyaları (.docx)</label>
-                        <input type="file" id="docxInput" multiple accept=".docx">
+                        <h4>CAP kaynak dosyaları</h4>
+                        <label for="docxInput" class="data-label">CAP Word (.docx) veya Excel (.xlsx, .xls)</label>
+                        <input type="file" id="docxInput" multiple accept=".docx,.xlsx,.xls" data-permission="system.write">
+                        <button type="button" class="btn-outline" onclick="downloadCapImportTemplate()">CAP Excel şablonu</button>
+                        <div id="capImportStatus" class="icao-ei-status" style="white-space:pre-wrap" role="status"></div>
+                        <div id="capImportPreview" hidden>
+                            <div id="capImportPlanRows"></div>
+                            <p>Kaynak tarihi, her alan için hangi CAP adımlarının güncel sayılacağını belirler.</p>
+                            <label><input type="checkbox" id="capImportFullCoverage"> Dosyalar, gösterilen alanların o tarihteki tam CAP listesini içeriyor.</label>
+                            <label><input type="checkbox" id="capImportArchive" checked> Özgün dosyaları Google Drive’a arşivle</label>
+                            <div class="icao-ei-actions">
+                                <button type="button" id="capImportConfirm" data-permission="system.write" onclick="commitCapImport()">CAP kaynaklarını kaydet</button>
+                                <button type="button" class="btn-outline" onclick="cancelCapImport()">Vazgeç</button>
+                            </div>
+                        </div>
                         <div id="wordFileList" class="file-list-container"></div>
-                        <div class="icao-ei-auto-help">Finding, CAP adımları, tarihler ve kanıtlar bu kaynaktan alınır. Aynı isimli DOCX yeniden seçilirse mevcut kaynak yenilenir.</div>
                     </section>
                     <section class="data-panel-card">
                         <h4>2️⃣ PQ Word / Master</h4>
@@ -673,7 +684,7 @@
                     <div class="smart-management-actions">
                         <button class="btn-outline" onclick="switchTab('past')">⏳ Gecikenlere Git</button>
                         <button class="btn-outline" onclick="switchTab('strategic')">🎯 Projeksiyon</button>
-                        <button onclick="switchTab('report')">📑 Yönetici Raporu</button>
+                        <button onclick="openReportingProfile('executive')">📑 Yönetici Raporu</button>
                     </div>
                 </div>
                 <div id="smartManagementScope" class="smart-scope">Aktif filtre kapsamı hazırlanıyor...</div>
@@ -1492,6 +1503,7 @@
                         <button type="button" class="btn-outline" onclick="refreshReportingCenter()">↻ Yenile</button>
                         <button type="button" class="btn-outline" onclick="copyReportingCenterText()">📋 Metni Kopyala</button>
                         <button type="button" style="background:#059669" onclick="exportReportingCenterExcel()">📊 Paket Excel</button>
+                        <button type="button" class="btn-outline" onclick="exportReportingCenterWord()">📝 Paket Word</button>
                         <button type="button" style="background:#dc2626" onclick="exportReportingCenterPDF()">📄 Paket PDF</button>
                     </div>
                 </div>
@@ -1519,6 +1531,8 @@
                             <select id="reportCenterArea" onchange="refreshReportingCenter()">
                                 <option value="ALL">Tüm alanlar</option><option>LEG</option><option>ORG</option><option>PEL</option><option>OPS</option><option>AIR</option><option>AIG</option><option>ANS</option><option>AGA</option>
                             </select>
+                            <label for="reportCenterCapDate">CAP kaynak tarihi <small>(boşsa güncel)</small></label>
+                            <input type="date" id="reportCenterCapDate" onchange="refreshReportingCenter()">
                             <label>Hedef ziyaret / validasyon</label>
                             <select id="reportCenterVisit" onchange="refreshReportingCenter()"><option value="">Ziyaret seçilmedi / tümü</option></select>
                         </div>
@@ -1854,7 +1868,7 @@
 
                 <div class="visit-scope-toolbar">
                     <div><label>PQ / bulgu / CAP / ofis ara</label><input id="visitScopeSearch" type="text" placeholder="PQ, soru, bulgu, eylem veya ofis..." oninput="renderVisitScopeCandidates()"></div>
-                    <div><label>Kapsam havuzu</label><select id="visitScopePoolFilter" onchange="renderVisitScopeCandidates()"><option value="auto">Otomatik (tüm uygun PQ'lar)</option><option value="open_cap">CAP bilgisi bulunan PQ'lar</option><option value="nonvalidated">Bu ziyarette nihai sonucu girilmemiş PQ'lar</option><option value="all">Tüm uygun PQ'lar</option></select></div>
+                    <div><label>Kapsam havuzu</label><select id="visitScopePoolFilter" onchange="renderVisitScopeCandidates()"><option value="auto">Otomatik (tüm uygun PQ'lar)</option><option value="open_cap">CAP bilgisi bulunan PQ'lar</option><option value="catalog">Katalogdan · CAP adımı olmayan PQ’lar</option><option value="nonvalidated">Bu ziyarette nihai sonucu girilmemiş PQ'lar</option><option value="all">Tüm uygun PQ'lar</option></select></div>
                     <div><label>Doğrulama Türü</label><select id="visitScopeVerificationFilter" onchange="renderVisitScopeCandidates()"><option value="all">Tümü</option><option value="onSite">On-site</option><option value="offSite">Off-site</option><option value="other">Sınıflandırılmamış</option></select></div>
                     <div><label>Durum görünümü</label><select id="visitScopeStatusFilter" onchange="renderVisitScopeCandidates()"><option value="all">Tüm durumlar</option><option value="open">Açık PQ'lar</option><option value="late">Gecikmiş adımı olanlar</option><option value="date_risk">Tarih riski olanlar</option><option value="cap_completed">CAP tamamlandı</option><option value="official">ICAO kapattı</option><option value="no_cap">CAP yok / boş</option></select></div>
                     <div><label>Adım görünümü</label><select id="visitScopeStepFilter" onchange="renderVisitScopeCandidates()"><option value="all">Tüm adımlar</option><option value="open">Yalnız açık</option><option value="late">Yalnız gecikmiş</option><option value="date_risk">Yalnız tarih riski</option><option value="done">Yalnız tamamlanan</option></select></div>
@@ -2383,7 +2397,7 @@
                     <h3>☁️ Dosyayı Drive'a Yükle ve İlişkilendir</h3>
                     <div class="drive-form-grid">
                         <div class="control-group full"><label>Dosya</label><input id="driveDocFile" type="file"></div>
-                        <div class="control-group"><label>Doküman türü</label><select id="driveDocType"><option value="pq-source">PQ Kaynak Belgesi</option><option value="cap-evidence">CAP Kanıtı</option><option value="visit-evidence">Ziyaret Kanıtı</option><option value="icao-report">ICAO Raporu / Resmî Belge</option><option value="ei-source">EI / OLF Kaynak Dosyası</option><option value="other">Diğer</option></select></div>
+                        <div class="control-group"><label>Doküman türü</label><select id="driveDocType"><option value="pq-source">PQ Kaynak Belgesi</option><option value="cap-source">CAP Kaynak Dosyası</option><option value="cap-evidence">CAP Kanıtı</option><option value="visit-evidence">Ziyaret Kanıtı</option><option value="icao-report">ICAO Raporu / Resmî Belge</option><option value="ei-source">EI / OLF Kaynak Dosyası</option><option value="other">Diğer</option></select></div>
                         <div class="control-group"><label>Denetim alanı</label><select id="driveDocArea"></select></div>
                         <div class="control-group"><label>PQ</label><input id="driveDocPq" type="text" placeholder="Örn. 4.101"></div>
                         <div class="control-group"><label>CAP Step</label><input id="driveDocStep" type="text" placeholder="Örn. 2"></div>
@@ -2400,7 +2414,7 @@
                     <div class="drive-form-grid">
                         <div class="control-group full"><label>Drive bağlantısı</label><input id="driveLinkUrl" type="url" placeholder="https://drive.google.com/..."></div>
                         <div class="control-group full"><label>Belge adı</label><input id="driveLinkName" type="text" placeholder="Örn. OPS 4.101 Kanıt Paketi"></div>
-                        <div class="control-group"><label>Doküman türü</label><select id="driveLinkType"><option value="pq-source">PQ Kaynak Belgesi</option><option value="cap-evidence">CAP Kanıtı</option><option value="visit-evidence">Ziyaret Kanıtı</option><option value="icao-report">ICAO Raporu / Resmî Belge</option><option value="ei-source">EI / OLF Kaynak Dosyası</option><option value="other">Diğer</option></select></div>
+                        <div class="control-group"><label>Doküman türü</label><select id="driveLinkType"><option value="pq-source">PQ Kaynak Belgesi</option><option value="cap-source">CAP Kaynak Dosyası</option><option value="cap-evidence">CAP Kanıtı</option><option value="visit-evidence">Ziyaret Kanıtı</option><option value="icao-report">ICAO Raporu / Resmî Belge</option><option value="ei-source">EI / OLF Kaynak Dosyası</option><option value="other">Diğer</option></select></div>
                         <div class="control-group"><label>Denetim alanı</label><select id="driveLinkArea"></select></div>
                         <div class="control-group"><label>PQ</label><input id="driveLinkPq" type="text" placeholder="Örn. 4.101"></div>
                         <div class="control-group"><label>CAP Step</label><input id="driveLinkStep" type="text"></div>
@@ -2416,7 +2430,7 @@
                 <div class="drive-library-head"><div><h3>📚 Doküman Kayıtları</h3><p>Drive dosyaları tek yerde; ilişkiler üzerinden CAP, PQ ve ziyaret bağlamında izlenir.</p></div></div>
                 <div class="drive-filter-row">
                     <input id="driveDocSearch" type="search" placeholder="Dosya adı, PQ, ziyaret, açıklama, etiket ara..." oninput="ICADriveDocuments.render()">
-                    <select id="driveDocFilterType" onchange="ICADriveDocuments.render()"><option value="all">Tüm doküman türleri</option><option value="pq-source">PQ Kaynak Belgesi</option><option value="cap-evidence">CAP Kanıtı</option><option value="visit-evidence">Ziyaret Kanıtı</option><option value="icao-report">ICAO Raporu / Resmî Belge</option><option value="ei-source">EI / OLF Kaynak Dosyası</option><option value="other">Diğer</option></select>
+                    <select id="driveDocFilterType" onchange="ICADriveDocuments.render()"><option value="all">Tüm doküman türleri</option><option value="pq-source">PQ Kaynak Belgesi</option><option value="cap-source">CAP Kaynak Dosyası</option><option value="cap-evidence">CAP Kanıtı</option><option value="visit-evidence">Ziyaret Kanıtı</option><option value="icao-report">ICAO Raporu / Resmî Belge</option><option value="ei-source">EI / OLF Kaynak Dosyası</option><option value="other">Diğer</option></select>
                     <select id="driveDocFilterArea" onchange="ICADriveDocuments.render()"></select>
                 </div>
                 <div class="drive-table-wrap"><table class="drive-table"><thead><tr><th>Belge</th><th>Tür</th><th>İlişki</th><th>Etiket</th><th>Kaynak</th><th>Güncelleme</th><th>Drive</th><th>İşlem</th></tr></thead><tbody id="driveDocumentTableBody"></tbody></table></div>
@@ -2613,31 +2627,31 @@
 </div>
 
 
-<script src="js/services/cap-current-source.js?v=20261117-v1.0-rc1.4.23"></script>
-<script src="js/services/visit-outcomes.js?v=20261117-v1.0-rc1.4.23"></script>
-<script src="js/app.js?v=20261117-v1.0-rc1.4.23"></script>
-<script src="js/modules/access-control.js?v=20261117-v1.0-rc1.4.23"></script>
-<script src="js/modules/visit-sync.js?v=20261117-v1.0-rc1.4.23"></script>
-<script src="js/modules/visit-hub.js?v=20261117-v1.0-rc1.4.23"></script>
-<script src="js/modules/state-compliance.js?v=20261117-v1.0-rc1.4.23"></script>
-<script src="js/modules/assessment-events.js?v=20261117-v1.0-rc1.4.23"></script>
-<script src="js/modules/official-ei-management.js?v=20261117-v1.0-rc1.4.23"></script>
-<script src="js/modules/official-ei-automation.js?v=20261117-v1.0-rc1.4.23"></script>
-<script src="js/parsers/pq-docx-parser.js?v=20261117-v1.0-rc1.4.23"></script>
-<script src="js/modules/pq-linkage.js?v=20261117-v1.0-rc1.4.23"></script>
-<script src="js/modules/validation-readiness.js?v=20261117-v1.0-rc1.4.23"></script>
-<script src="js/modules/assessment-impact.js?v=20261117-v1.0-rc1.4.23"></script>
-<script src="js/modules/management-shell.js?v=20261117-v1.0-rc1.4.23"></script>
-<script src="js/modules/drive-documents.js?v=20261117-v1.0-rc1.4.23"></script>
-<script src="js/services/pq-repository.js?v=20261117-v1.0-rc1.4.23"></script>
-<script src="js/modules/pq-library.js?v=20261117-v1.0-rc1.4.23"></script>
-<script src="js/modules/responsibility-registry.js?v=20261117-v1.0-rc1.4.23"></script>
-<script src="js/modules/system-integrity.js?v=20261117-v1.0-rc1.4.23"></script>
-<script src="js/modules/action-center.js?v=20261117-v1.0-rc1.4.23"></script>
-<script src="js/modules/notification-center.js?v=20261117-v1.0-rc1.4.23"></script>
-<script src="js/modules/reporting-center.js?v=20261117-v1.0-rc1.4.23"></script>
-<script src="js/modules/dashboard-overview.js?v=20261117-v1.0-rc1.4.23"></script>
-<script src="js/services/native-docx-writer.js?v=20261117-v1.0-rc1.4.23"></script>
-<script src="js/modules/icao-visit-report.js?v=20261117-v1.0-rc1.4.23"></script>
+<script src="js/services/cap-current-source.js?v=20261127-v1.0-rc1.4.24"></script>
+<script src="js/services/visit-outcomes.js?v=20261127-v1.0-rc1.4.24"></script>
+<script src="js/app.js?v=20261127-v1.0-rc1.4.24"></script>
+<script src="js/modules/access-control.js?v=20261127-v1.0-rc1.4.24"></script>
+<script src="js/modules/visit-sync.js?v=20261127-v1.0-rc1.4.24"></script>
+<script src="js/modules/visit-hub.js?v=20261127-v1.0-rc1.4.24"></script>
+<script src="js/modules/state-compliance.js?v=20261127-v1.0-rc1.4.24"></script>
+<script src="js/modules/assessment-events.js?v=20261127-v1.0-rc1.4.24"></script>
+<script src="js/modules/official-ei-management.js?v=20261127-v1.0-rc1.4.24"></script>
+<script src="js/modules/official-ei-automation.js?v=20261127-v1.0-rc1.4.24"></script>
+<script src="js/parsers/pq-docx-parser.js?v=20261127-v1.0-rc1.4.24"></script>
+<script src="js/modules/pq-linkage.js?v=20261127-v1.0-rc1.4.24"></script>
+<script src="js/modules/validation-readiness.js?v=20261127-v1.0-rc1.4.24"></script>
+<script src="js/modules/assessment-impact.js?v=20261127-v1.0-rc1.4.24"></script>
+<script src="js/modules/management-shell.js?v=20261127-v1.0-rc1.4.24"></script>
+<script src="js/modules/drive-documents.js?v=20261127-v1.0-rc1.4.24"></script>
+<script src="js/services/pq-repository.js?v=20261127-v1.0-rc1.4.24"></script>
+<script src="js/modules/pq-library.js?v=20261127-v1.0-rc1.4.24"></script>
+<script src="js/modules/responsibility-registry.js?v=20261127-v1.0-rc1.4.24"></script>
+<script src="js/modules/system-integrity.js?v=20261127-v1.0-rc1.4.24"></script>
+<script src="js/modules/action-center.js?v=20261127-v1.0-rc1.4.24"></script>
+<script src="js/modules/notification-center.js?v=20261127-v1.0-rc1.4.24"></script>
+<script src="js/modules/reporting-center.js?v=20261127-v1.0-rc1.4.24"></script>
+<script src="js/modules/dashboard-overview.js?v=20261127-v1.0-rc1.4.24"></script>
+<script src="js/services/native-docx-writer.js?v=20261127-v1.0-rc1.4.24"></script>
+<script src="js/modules/icao-visit-report.js?v=20261127-v1.0-rc1.4.24"></script>
 </body>
 </html>

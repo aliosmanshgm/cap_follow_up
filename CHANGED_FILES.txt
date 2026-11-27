@@ -1,19 +1,17 @@
-RC1.4.23 — RC1.4.22 sürümüne göre değişen dosyalar
+RC1.4.24 — RC1.4.23 sürümüne göre değişen dosyalar
 
+CAP_KAYNAKLARI_RAPORLAR_RC1_4_24.txt
 CHANGED_FILES.txt
-PQ_TASLAK_EI_RAPOR_QA_RC1_4_23.json
-PQ_TASLAK_EI_RAPOR_RC1_4_23.txt
 RC_STATIC_QA_REPORT.json
 app-manifest.json
-css/app.css
 index.html
 js/app.js
-js/modules/assessment-events.js
-js/modules/dashboard-overview.js
-js/modules/icao-visit-report.js
-js/modules/official-ei-management.js
+js/modules/action-center.js
+js/modules/drive-documents.js
+js/modules/management-shell.js
 js/modules/pq-library.js
-js/modules/state-compliance.js
-tools/startup-draft-ei-tests.mjs
-
-Tüm klasör yapısını koruyarak güncelleyin. Ctrl+F5 sonrası RC1.4.23 rozetini kontrol edin.
+js/modules/reporting-center.js
+js/modules/validation-readiness.js
+js/modules/visit-sync.js
+js/services/cap-current-source.js
+tools/cap-report-consistency-tests.mjs
