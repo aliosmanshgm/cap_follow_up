@@ -160,6 +160,7 @@ const I18N = {
     let loadedExcelFile = null; let savedManagementNotes = ""; window.currentActiveAreas = []; window.currentFilteredGroups = {}; window.currentAreaSummaryRaw = []; window.loadedWordAreas = new Set(); window.currentAreaEIData = [];
     let dailyReviewedSet = new Set(); let dailyReviewedPQs = new Set(); let dailyPQNotes = {}; let kanbanWorkflowStages = {}; 
     let systemArchives = {}; window.currentTrendData = null; 
+    let visitWorkflowId = '';
     let icaoVisits = {}; let visitFirebaseRef = null; let visitFirebaseCallback = null; let activeVisitRecordId = null;
     let visitUnitSettingsRef = null; let visitUnitSettingsCallback = null; let visitUnitMappings = []; let visitUnitCanonicalUnits = [];
     let activeVisitScopeId = null;
@@ -447,6 +448,7 @@ const I18N = {
         setConsolidatedMode({icaoVisitResultMode: !state, icaoStateResultMode: state});
         if (state) renderIcaoClosedList();
         else renderIcaoOfficialVisitModule();
+        window.refreshVisitHubSummary?.();
     }
 
     function switchTab(tabId) {
@@ -497,16 +499,8 @@ const I18N = {
                 else renderIcaoPqLibraryModule();
             }
             if(tabId === 'drive-documents' && typeof window.renderDriveDocumentsCenter==='function') window.renderDriveDocumentsCenter();
-            if(tabId === 'visits') renderVisitModule();
-            if(tabId === 'visit-scope') renderVisitScopeModule();
-            if(tabId === 'icao-visit-validation') setIcaoResultsView(requestedTab === 'icao-closed' ? 'state' : 'visit');
-            if(tabId === 'visit-workspace') renderVisitWorkspaceModule();
-            if(tabId === 'visit-followup') renderVisitFollowUpModule();
-            if(tabId === 'visit-consultation') renderVisitConsultationModule();
-            if(tabId === 'visit-reports') renderVisitReportsModule();
-            if(tabId === 'visit-management') renderVisitManagementDashboard();
-            if(tabId === 'visit-analysis') renderVisitAnalysisModule();
-            if(tabId === 'visit-audit') renderVisitAuditTrail();
+            if (tabId === 'icao-visit-validation') setIcaoResultsView(requestedTab === 'icao-closed' ? 'state' : 'visit');
+            else renderActiveVisitScreen(tabId);
             if(typeof window.syncVisitHubNavigation === 'function') window.syncVisitHubNavigation(tabId);
             if(typeof window.syncCapHubNavigation === 'function') window.syncCapHubNavigation(tabId);
             if(tabId === 'dashboard' && typeof window.scheduleDashboardOverview === 'function')window.scheduleDashboardOverview();
@@ -562,7 +556,7 @@ const I18N = {
     // ================================================================
     // STABILIZASYON PAKETI 1
     // ================================================================
-    const APP_RELEASE = Object.freeze({version:'1.0.0-rc1.4.25',label:'v1.0 RC1.4.25',buildDate:'2026-11-27',baseline:'RC1.4.24 + PQ catalog authority and consolidated menus',cacheTag:'20261127-v1.0-rc1.4.25'});
+    const APP_RELEASE = Object.freeze({version:'1.0.0-rc1.4.26',label:'v1.0 RC1.4.26',buildDate:'2026-11-27',baseline:'RC1.4.25 + shared visit workflow and active screen updates',cacheTag:'20261127-v1.0-rc1.4.26'});
     const STABILIZATION_VERSION = APP_RELEASE.label;
     window.USOAP_APP_RELEASE = APP_RELEASE;
     const stabilizationState = {
@@ -755,7 +749,7 @@ const I18N = {
         add('word', 'Word okuma motoru', (typeof JSZip !== 'undefined') ? 'ok' : 'error', (typeof JSZip !== 'undefined') ? 'JSZip hazır.' : 'Word ayrıştırma kütüphanesi yüklenemedi.');
         add('charts', 'Grafik motoru', (typeof Chart !== 'undefined') ? 'ok' : 'warn', (typeof Chart !== 'undefined') ? 'Chart.js hazır.' : 'Grafik kütüphanesi yüklenemedi.');
         const assetVersionIssues = getLocalAssetVersionIssues();
-        add('release-build', 'Release / cache bütünlüğü', assetVersionIssues.length ? 'error' : 'ok', assetVersionIssues.length ? `RC1.4.25 cache etiketiyle eşleşmeyen ${assetVersionIssues.length} yerel asset: ${assetVersionIssues.slice(0,6).join(', ')}` : `${APP_RELEASE.label} · build ${APP_RELEASE.buildDate} · bütün yerel assetler ${APP_RELEASE.cacheTag}.`);
+        add('release-build', 'Release / cache bütünlüğü', assetVersionIssues.length ? 'error' : 'ok', assetVersionIssues.length ? `RC1.4.26 cache etiketiyle eşleşmeyen ${assetVersionIssues.length} yerel asset: ${assetVersionIssues.slice(0,6).join(', ')}` : `${APP_RELEASE.label} · build ${APP_RELEASE.buildDate} · bütün yerel assetler ${APP_RELEASE.cacheTag}.`);
         let storageOk=true; try{localStorage.setItem('__usoap_rc_probe','1');localStorage.removeItem('__usoap_rc_probe');}catch(_){storageOk=false;}
         add('browser-storage', 'Tarayıcı yerel depolama', storageOk ? 'ok' : 'warn', storageOk ? 'localStorage kullanılabilir.' : 'localStorage kapalı; çevrimdışı cache ve bazı tercihler kalıcı olmayabilir.');
         const originalDocMode=String(window.PQ_ORIGINAL_DOCUMENT_STORAGE_MODE||'external').toLowerCase();
@@ -982,6 +976,7 @@ const I18N = {
                     catch (error) { console.error('Yetki profili yüklenemedi:', error); accessResult = {allowed:false, reason:'rules-or-access', error:error && error.message}; }
                 }
                 if (!accessResult.allowed) {
+                    resetVisitWorkflowSelection();
                     stopVisitFirebaseListener(); stopVisitUnitSettingsListener(); if(typeof stopResponsibilityRegistryListener==='function')stopResponsibilityRegistryListener(); if(typeof stopStateComplianceListener==='function')stopStateComplianceListener(); stopIcaoOfficialEiListener(); if(typeof stopAssessmentEventListener==='function')stopAssessmentEventListener(); if(typeof stopValidationReadinessListener==='function')stopValidationReadinessListener();
                     document.getElementById('loadingOverlay').style.display = 'none';
                     if (typeof window.showAccessDeniedGate === 'function') window.showAccessDeniedGate(accessResult);
@@ -993,6 +988,7 @@ const I18N = {
                 if (typeof window.applyAccessControlUi === 'function') setTimeout(()=>window.applyAccessControlUi(), 0);
             } else {
                 window.cancelIcaoPqLibraryPreload?.();
+                resetVisitWorkflowSelection();
                 stopVisitFirebaseListener(); stopVisitUnitSettingsListener(); if(typeof stopResponsibilityRegistryListener==='function')stopResponsibilityRegistryListener(); if(typeof stopStateComplianceListener==='function')stopStateComplianceListener(); stopIcaoOfficialEiListener(); if(typeof stopAssessmentEventListener==='function')stopAssessmentEventListener(); if(typeof stopValidationReadinessListener==='function')stopValidationReadinessListener();
                 if (typeof window.accessControlReset === 'function') window.accessControlReset(); if (typeof window.hideAccessDeniedGate === 'function') window.hideAccessDeniedGate();
                 document.getElementById('loadingOverlay').style.display = 'none'; document.getElementById('mainAppContainer').style.display = 'none'; document.getElementById('loginOverlay').style.display = 'flex';
@@ -3835,17 +3831,9 @@ const I18N = {
             icaoVisits = snapshot.val() || {};
             window.scheduleOfficialEiFormRefresh?.();
             window.refreshStateSnapshotAssessmentOptions?.();
-            renderVisitModule();
-            renderVisitScopeModule(true);
-            renderIcaoOfficialVisitModule(true);
-            renderVisitWorkspaceModule(true);
-            renderVisitFollowUpModule(true);
-            renderVisitConsultationModule(true);
-            renderVisitReportsModule();
-            renderVisitManagementDashboard();
-            renderVisitAnalysisModule();
-            renderVisitAuditTrail(true);
-            if(typeof renderValidationReadiness==='function') renderValidationReadiness();
+            if (visitWorkflowId && !findVisitRecord(visitWorkflowId)) visitWorkflowId = '';
+            renderActiveVisitScreen();
+            if (document.getElementById('tab-validation-readiness')?.classList.contains('active') && typeof renderValidationReadiness==='function') renderValidationReadiness();
             if(typeof window.refreshVisitHubSummary==='function') window.refreshVisitHubSummary();
             if(typeof window.renderManagementFlow==='function') window.renderManagementFlow();
             if(typeof window.refreshCapHubSummary==='function') window.refreshCapHubSummary();
@@ -3921,8 +3909,65 @@ const I18N = {
         container.innerHTML = VISIT_METHODS.map(method => `<label><input type="checkbox" name="visitMethodChoice" value="${escapeHtml(method)}" ${selected.has(method) ? 'checked' : ''}> ${escapeHtml(method)}</label>`).join('');
     }
     function getVisitRecords(includeDeleted = false) {
-        return Object.entries(icaoVisits || {}).map(([id, value]) => ({ id, ...(value || {}) })).filter(v => includeDeleted || !v.isDeleted);
+        return Object.entries(icaoVisits || {}).map(([id, value]) => ({ ...(value || {}), id })).filter(v => includeDeleted || !v.isDeleted);
     }
+    function findVisitRecord(id) {
+        const row = id && Object.hasOwn(icaoVisits, id) && icaoVisits[id];
+        return row && !row.isDeleted ? { ...row, id } : null;
+    }
+
+    function getSelectedVisitWorkflowRecord() {
+        return findVisitRecord(visitWorkflowId);
+    }
+
+    function inSelectedVisitWorkflow(id) {
+        return !visitWorkflowId || visitWorkflowId === id;
+    }
+
+    function renderActiveVisitScreen(tabId = document.querySelector('.tab-content.active')?.id.slice(4)) {
+        switch (tabId) {
+            case 'visits': renderVisitModule(); break;
+            case 'visit-scope': renderVisitScopeModule(); break;
+            case 'visit-workspace': renderVisitWorkspaceModule(); break;
+            case 'visit-followup': renderVisitFollowUpModule(); break;
+            case 'visit-consultation': renderVisitConsultationModule(); break;
+            case 'visit-reports': renderVisitReportsModule(); break;
+            case 'visit-management': renderVisitManagementDashboard(); break;
+            case 'visit-analysis': renderVisitAnalysisModule(); break;
+            case 'visit-audit': renderVisitAuditTrail(true); break;
+            case 'icao-visit-validation':
+                if (document.getElementById('icaoStateResultsPanel')?.hidden === false) renderIcaoClosedList();
+                else renderIcaoOfficialVisitModule();
+                break;
+        }
+    }
+
+    function chooseVisitWorkflow(id, tabId = '') {
+        const value = id || '';
+        if (value && !findVisitRecord(value)) {
+            showAppRuntimeToast('Ziyaret kaydı artık kullanılamıyor.', 'warn');
+            window.refreshVisitHubSummary?.();
+            return false;
+        }
+        visitWorkflowId = value;
+        if (tabId) return switchTab(tabId);
+        renderActiveVisitScreen();
+        window.refreshVisitHubSummary?.();
+        return true;
+    }
+
+    function resetVisitWorkflowSelection() {
+        visitWorkflowId = '';
+        activeVisitScopeId = activeVisitWorkspaceId = activeIcaoOfficialVisitId = undefined;
+        visitScopeSelectedPqs.clear();
+        visitScopeSelectedSteps.clear();
+        activeVisitFollowUpKey = activeVisitConsultationKey = '';
+        visitScopeDrafts.clear();
+        clearTimeout(visitWorkspaceDraftTimer);
+        clearTimeout(icaoValidationDraftTimer);
+        visitWorkspaceDraftTimer = icaoValidationDraftTimer = null;
+    }
+
     // İç denetim/saha çalışma alanına bağlı modüller ICAO resmî ziyaretlerinden ayrıdır.
     // ICAO resmî ziyaretleri Plan, Kapsam/Hazırlık, ICAO Resmî Ziyareti, Yönetim/Takvim ve Audit Trail'de kalır.
     function getInternalWorkflowVisitRecords(includeDeleted = false) {
@@ -3933,6 +3978,7 @@ const I18N = {
         const area = (document.getElementById('visitAreaFilter') || {}).value || 'all';
         const q = ((document.getElementById('visitSearchInput') || {}).value || '').trim().toLocaleLowerCase('tr');
         return getVisitRecords().filter(v => {
+            if (!inSelectedVisitWorkflow(v.id)) return false;
             if (status !== 'all' && v.status !== status) return false;
             if (area !== 'all' && !(v.areas || []).includes(area)) return false;
             if (q) {
@@ -3951,7 +3997,7 @@ const I18N = {
         populateVisitStaticControls();
         const table = document.getElementById('visitTableBody');
         if (!table) return;
-        const records = getVisitRecords();
+        const records = getVisitRecords().filter(visit=>inSelectedVisitWorkflow(visit.id));
         const visible = getVisibleVisits();
         const user = firebase.auth().currentUser;
         const sync = document.getElementById('visitSyncNote');
@@ -3982,7 +4028,7 @@ const I18N = {
                 <td><b>Katılımcı:</b> ${escapeHtml(shortenVisitText(v.participants,90))}<br><b>Muhatap:</b> ${escapeHtml(shortenVisitText(v.counterparts,90))}</td>
                 <td><b>${escapeHtml(shortenVisitText(v.objective,130))}</b><br><span style="color:var(--muted)">${escapeHtml(methods)}</span></td>
                 <td>${escapeHtml(updatedBy)}<br><span style="color:var(--muted)">${updatedAt}</span></td>
-                <td><div class="visit-actions"><button class="btn-outline" onclick="viewVisitDetail('${v.id}')">👁️ Gör</button><button class="btn-outline" onclick="openVisitScopeForVisit('${v.id}')">🗂️ Kapsam</button><button class="btn-outline" onclick="openDriveDocumentsContext({visitId:'${v.id}'})">📎 Belgeler${window.ICADriveDocuments&&typeof window.ICADriveDocuments.countForVisit==='function'?` (${window.ICADriveDocuments.countForVisit(v.id)})`:''}</button>${isIcaoOfficialVisit(v)?`<button class="btn-outline" onclick="openIcaoOfficialVisitValidation('${v.id}')">🌐 ICVM</button>`:''}<button class="btn-outline" onclick="openVisitForm('${v.id}')">✏️ Düzenle</button><button style="background:var(--danger)" onclick="deleteVisitRecord('${v.id}')">🗑️</button></div></td>
+                <td><div class="visit-actions"><button class="btn-outline" onclick="viewVisitDetail('${v.id}')">👁️ Gör</button><button class="btn-outline" onclick="openVisitScopeForVisit('${v.id}')">🗂️ Kapsam</button><button class="btn-outline" onclick="openDriveDocumentsContext({visitId:'${v.id}'})">📎 Belgeler${window.ICADriveDocuments&&typeof window.ICADriveDocuments.countForVisit==='function'?` (${window.ICADriveDocuments.countForVisit(v.id)})`:''}</button>${isIcaoOfficialVisit(v)?`<button type="button" class="btn-outline" onclick="openIcaoOfficialVisitValidation('${v.id}')">🌐 ICAO Sonuçları</button>`:`<button type="button" class="btn-outline" onclick="chooseVisitWorkflow('${v.id}','visit-workspace')">📝 Saha</button>`}<button class="btn-outline" onclick="openVisitForm('${v.id}')">✏️ Düzenle</button><button style="background:var(--danger)" onclick="deleteVisitRecord('${v.id}')">🗑️</button></div></td>
             </tr>`;
         }).join('');
     }
@@ -4031,6 +4077,7 @@ const I18N = {
         if (start && end && end < start) return alert('Planlanan bitiş tarihi başlangıç tarihinden önce olamaz.');
         const actualStart = document.getElementById('visitActualStart').value, actualEnd = document.getElementById('visitActualEnd').value;
         if (actualStart && actualEnd && actualEnd < actualStart) return alert('Gerçekleşen bitiş tarihi başlangıç tarihinden önce olamaz.');
+        const isNewVisit = !activeVisitRecordId;
         const id = activeVisitRecordId || db.ref('icao_visits').push().key;
         const existing = activeVisitRecordId ? (icaoVisits[activeVisitRecordId] || {}) : {};
         const actor = getCurrentVisitUser();
@@ -4049,6 +4096,7 @@ const I18N = {
             addVisitAuditToUpdates(updates,id,'visit',id,activeVisitRecordId?'update':'create',existing,record,activeVisitRecordId?'Ziyaret üst bilgileri güncellendi.':'Yeni ziyaret kaydı oluşturuldu.',now,actor,{});
             await db.ref().update(updates);
             closeVisitForm();
+            if (isNewVisit && findVisitRecord(id)) chooseVisitWorkflow(id);
             alert('Ziyaret kaydı Firebase üzerinde kaydedildi.');
         } catch(error) {
             console.error(error); alert('Ziyaret kaydedilemedi: ' + (error.message || error));
@@ -4514,9 +4562,8 @@ const I18N = {
         const visit=getVisitScopeRecord();pq=normalizePQ(pq||'');
         if(!visit||!pq)return;
         const item=buildVisitScopeCandidates().find(item=>item.pq===pq),master=pqMasterData[pq]||{};
-        const fields={};VISIT_SCOPE_REFERENCE_FIELDS.forEach(id=>{const el=document.getElementById(id);if(el)fields[id]=el.value;});
         const ctx={entryPoint:'scope',visitId:visit.id,visitName:visit.visitName||'Ziyaret',pq,area:(item&&item.area)||master.alan||'',
-            scopeState:{fields,selectedPqs:Array.from(visitScopeSelectedPqs),selectedSteps:Array.from(visitScopeSelectedSteps)},openedAt:new Date().toISOString()};
+            scopeState:captureVisitScopeState(),openedAt:new Date().toISOString()};
         writeIcaoPqLibraryReturnContext(ctx);
         window.__skipNextPqLibraryTabRender=true;
         switchTab('pq-library');
@@ -4543,19 +4590,11 @@ const I18N = {
         const ctx=window.icaoPqLibraryReturnContext||readIcaoPqLibraryReturnContext();
         if(!ctx||!ctx.visitId){hideIcaoPqLibraryReturnBar();return switchTab('icao-visit-validation');}
         if(ctx.entryPoint==='scope'){
-            activeVisitScopeId=ctx.visitId;switchTab('visit-scope');
-            const select=document.getElementById('visitScopeVisitSelect');if(select)select.value=ctx.visitId;
-            const state=ctx.scopeState||{};
-            if(Array.isArray(state.selectedPqs))visitScopeSelectedPqs=new Set(state.selectedPqs);
-            if(Array.isArray(state.selectedSteps))visitScopeSelectedSteps=new Set(state.selectedSteps);
-            const restore=()=>Object.entries(state.fields||{}).forEach(([id,value])=>{const el=document.getElementById(id);if(el)el.value=value;});
-            restore();renderVisitScopeCandidates();renderVisitPreparationPanel();restore();
+            if (!chooseVisitWorkflow(ctx.visitId, 'visit-scope')) return false;
+            if (ctx.scopeState) restoreVisitScopeState(ctx.scopeState);
             clearIcaoPqLibraryReturnContext();hideIcaoPqLibraryReturnBar();return true;
         }
-        activeIcaoOfficialVisitId=ctx.visitId;
-        switchTab('icao-visit-validation');
-        const visitSelect=document.getElementById('icaoOfficialVisitSelect');if(visitSelect)visitSelect.value=ctx.visitId;
-        renderIcaoOfficialVisitModule(true);
+        if (!openIcaoOfficialVisitValidation(ctx.visitId)) return false;
         const areaSelect=document.getElementById('icaoVisitAreaFilter');if(areaSelect&&ctx.areaFilter&&Array.from(areaSelect.options).some(o=>o.value===ctx.areaFilter))areaSelect.value=ctx.areaFilter;
         const search=document.getElementById('icaoVisitSearch');if(search)search.value=ctx.search||'';
         const status=document.getElementById('icaoVisitStatusFilter');if(status&&ctx.statusFilter)status.value=ctx.statusFilter;
@@ -4590,17 +4629,40 @@ const I18N = {
         const total=pqs.length,pct=total?((both/total)*100).toFixed(1).replace('.',','):'0,0';
         el.innerHTML=`TR çeviri durumu: <span class="${both===total&&total?'ok':'warn'}">${both}/${total} PQ tam (%${pct})</span> · PQ Sorusu (TR): ${qOk}/${total} · Bulgu (TR): ${fOk}/${total}`;
     }
-    function renderIcaoOfficialVisitModule(preserveSelection=false){
-        const select=document.getElementById('icaoOfficialVisitSelect');if(!select)return;
-        const visits=getIcaoOfficialVisits(),current=preserveSelection?(activeIcaoOfficialVisitId||select.value):select.value;
-        select.innerHTML='<option value="">Bir ICAO resmî ziyareti seçiniz...</option>'+visits.map(v=>`<option value="${escapeHtml(v.id)}">${escapeHtml((ICAO_VISIT_TYPES[v.icaoVisitType]||'ICAO')+' — '+(v.visitName||'Adsız ziyaret')+' — '+formatVisitDateRange(v.plannedStart,v.plannedEnd))}</option>`).join('');
-        if(current&&visits.some(v=>v.id===current)){select.value=current;activeIcaoOfficialVisitId=current;}else if(!activeIcaoOfficialVisitId&&visits.length===1){select.value=visits[0].id;activeIcaoOfficialVisitId=visits[0].id;}
-        populateIcaoValidationStatus();initializeIcaoPqTextLanguage();
-        const activeVisit=activeIcaoOfficialVisitId&&icaoVisits[activeIcaoOfficialVisitId]?{id:activeIcaoOfficialVisitId,...icaoVisits[activeIcaoOfficialVisitId]}:null;
-        populateIcaoVisitAreaFilter(activeVisit,true);updateIcaoTranslationStatus(activeVisit);renderIcaoOfficialVisitPqList();renderIcaoOfficialVisitEiSummary();
+    function renderIcaoOfficialVisitModule() {
+        const selected = getSelectedVisitWorkflowRecord();
+        const visit = selected && isIcaoOfficialVisit(selected) ? selected : null;
+        populateIcaoValidationStatus();
+        initializeIcaoPqTextLanguage();
+        if (activeIcaoOfficialVisitId !== (visit?.id || null)) {
+            if (icaoValidationDraftTimer) {
+                clearTimeout(icaoValidationDraftTimer);
+                icaoValidationDraftTimer = null;
+                saveIcaoValidationTextDraft();
+            }
+            activeIcaoOfficialVisitId = visit?.id || null;
+            icaoBulkSelectedPqs.clear();
+            closeIcaoBulkAssessmentModal();
+            populateIcaoVisitAreaFilter(visit, false);
+            resetIcaoValidationForm();
+        } else {
+            populateIcaoVisitAreaFilter(visit, true);
+            renderIcaoOfficialVisitPqList();
+        }
+        updateIcaoTranslationStatus(visit);
+        renderIcaoOfficialVisitEiSummary();
     }
-    function loadIcaoOfficialVisit(id){activeIcaoOfficialVisitId=id||null;activeIcaoValidationPq=null;icaoBulkSelectedPqs.clear();closeIcaoBulkAssessmentModal();const visit=getActiveIcaoOfficialVisitRecord();initializeIcaoPqTextLanguage();populateIcaoVisitAreaFilter(visit,false);updateIcaoTranslationStatus(visit);renderIcaoOfficialVisitPqList();renderIcaoOfficialVisitEiSummary();resetIcaoValidationForm();}
-    function openIcaoOfficialVisitValidation(id){activeIcaoOfficialVisitId=id;switchTab('icao-visit-validation');const s=document.getElementById('icaoOfficialVisitSelect');if(s)s.value=id;renderIcaoOfficialVisitModule(true);}
+
+    function loadIcaoOfficialVisit(id) {
+        const visit = findVisitRecord(id);
+        if (id && (!visit || !isIcaoOfficialVisit(visit))) return false;
+        return chooseVisitWorkflow(id);
+    }
+
+    function openIcaoOfficialVisitValidation(id) {
+        const visit = findVisitRecord(id);
+        return visit && isIcaoOfficialVisit(visit) ? chooseVisitWorkflow(id, 'icao-visit-validation') : false;
+    }
     function openIcaoOfficialVisitForm(){openVisitForm();const t=document.getElementById('visitType'),sub=document.getElementById('icaoVisitType');if(t)t.value='icao_official';if(sub)sub.value='ICVM';toggleVisitTypeFields();}
     function openSelectedIcaoVisitScope(){if(!activeIcaoOfficialVisitId)return alert('Önce bir ICAO resmî ziyareti seçiniz.');openVisitScopeForVisit(activeIcaoOfficialVisitId);}
     function getVisibleIcaoOfficialVisitPqs(visit){
@@ -4696,7 +4758,7 @@ const I18N = {
 
     function renderIcaoOfficialVisitPqList(){
         const list=document.getElementById('icaoOfficialVisitPqList'),note=document.getElementById('icaoOfficialVisitNote');if(!list)return;
-        const visit=activeIcaoOfficialVisitId&&icaoVisits[activeIcaoOfficialVisitId]?{id:activeIcaoOfficialVisitId,...icaoVisits[activeIcaoOfficialVisitId]}:null;
+        const visit = getActiveIcaoOfficialVisitRecord();
         if(!visit){list.innerHTML='<div class="icao-visit-empty">ICAO resmî ziyaret kaydı seçiniz.</div>';if(note)note.textContent='ICAO resmî ziyaret kaydı seçiniz.';updateIcaoTranslationStatus(null);updateIcaoVisitKpis(null);return;}
         const totalScope=getIcaoVisitScopePqs(visit),scope=getIcaoVisitAreaScopedPqs(visit),records=getIcaoValidationRecords(visit),map=new Map(records.map(r=>[String(r.pq),r]));
         const rows=getVisibleIcaoOfficialVisitPqs(visit),areaLabel=icaoOfficialVisitAreaLabel();updateIcaoTranslationStatus(visit);
@@ -4859,7 +4921,8 @@ const I18N = {
         updateIcaoVisitKpis(visit);
     }
     function getActiveIcaoOfficialVisitRecord(){
-        return activeIcaoOfficialVisitId&&icaoVisits[activeIcaoOfficialVisitId]?{id:activeIcaoOfficialVisitId,...icaoVisits[activeIcaoOfficialVisitId]}:null;
+        const visit = findVisitRecord(activeIcaoOfficialVisitId);
+        return visit && isIcaoOfficialVisit(visit) ? visit : null;
     }
     function icaoOfficialVisitExportFileBase(visit){
         const name=String((visit&&visit.visitName)||'ICAO_Resmi_Ziyareti').replace(/[^A-Za-z0-9ÇĞİÖŞÜçğıöşü_-]+/g,'_').replace(/^_+|_+$/g,'');
@@ -5222,8 +5285,7 @@ const I18N = {
 
     // ZİYARET VE İÇ DENETİM - PAKET 2: KAPSAM VE HAZIRLIK
     function getVisitScopeRecord() {
-        const id = activeVisitScopeId || ((document.getElementById('visitScopeVisitSelect') || {}).value || '');
-        return id && icaoVisits[id] ? { id, ...icaoVisits[id] } : null;
+        return findVisitRecord(activeVisitScopeId);
     }
     function getVisitScopeStoredPqs(visit) { return visitArrayValue((((visit || {}).scope || {}).pqs)); }
     function getVisitScopeStoredSteps(visit) { return visitArrayValue((((visit || {}).scope || {}).steps)); }
@@ -5377,49 +5439,100 @@ const I18N = {
             if (note) { note.hidden = false; note.textContent = 'PQ referans bilgileri yüklenemedi. PQ veri tabanı bağlantısını kontrol edip yeniden deneyin.'; }
         }).finally(() => { visitScopePqLoadPromise = null; });
     }
+    const visitScopeDrafts = new Map();
+    let visitScopeBaseline = '';
+    let visitScopeLoadedRevision = '';
+
+    function visitScopeRevision(visit) {
+        const general = visit?.preparation?.general || {};
+        const notes = ['agenda','questions','evidenceRequests','personsAuthorities','risks','notes'].map(field=>general[field]||'');
+        return JSON.stringify([visit?.scope?.updatedAt || '', notes]);
+    }
+
+    function captureVisitScopeState() {
+        const fields = {};
+        for (const id of VISIT_SCOPE_REFERENCE_FIELDS) {
+            const field = document.getElementById(id);
+            if (field) fields[id] = field.value;
+        }
+        return { fields, selectedPqs: [...visitScopeSelectedPqs], selectedSteps: [...visitScopeSelectedSteps] };
+    }
+
+    function visitScopeEditSignature(state) {
+        const fields = Object.entries(state.fields).filter(([id]) => id.startsWith('visitPrep') || id === 'visitScopeDueDate');
+        return JSON.stringify([fields, state.selectedPqs.slice().sort(), state.selectedSteps.slice().sort()]);
+    }
+
+    function restoreVisitScopeState(state) {
+        visitScopeSelectedPqs = new Set(state.selectedPqs || []);
+        visitScopeSelectedSteps = new Set(state.selectedSteps || []);
+        const restoreFields = () => {
+            for (const [id,value] of Object.entries(state.fields || {})) {
+                const field = document.getElementById(id);
+                if (field) field.value = value;
+            }
+        };
+        restoreFields();
+        renderVisitScopeCandidates();
+        renderVisitPreparationPanel();
+        restoreFields();
+    }
+
     function renderVisitScopeModule(forceReload = false) {
         ensureVisitScopePqLibrary();
-        const select = document.getElementById('visitScopeVisitSelect');
-        if (!select) return;
-        const visits = getVisitRecords().sort((a,b) => String(a.visitName || '').localeCompare(String(b.visitName || ''),'tr'));
-        const desired = activeVisitScopeId || select.value || '';
-        select.innerHTML = '<option value="">Bir ziyaret seçiniz...</option>' + visits.map(v => `<option value="${escapeHtml(v.id)}">${escapeHtml(v.visitName || 'Adsız ziyaret')} — ${escapeHtml(formatVisitDateRange(v.plannedStart,v.plannedEnd))}</option>`).join('');
-        if (desired && visits.some(v => v.id === desired)) select.value = desired;
-        else if (forceReload && visits.length === 1) select.value = visits[0].id;
-        if (select.value && (forceReload || activeVisitScopeId !== select.value)) loadVisitScopeSelection(select.value, true);
-        else if (!select.value) {
-            activeVisitScopeId = null; visitScopeSelectedPqs.clear(); visitScopeSelectedSteps.clear();
-            renderVisitScopeCandidates(); renderVisitPreparationPanel();
-        } else {
-            activeVisitScopeId = select.value; renderVisitScopeCandidates(); renderVisitPreparationPanel();
-        }
-    }
-    function loadVisitScopeSelection(id, silent = false) {
-        activeVisitScopeId = id || null;
-        const visit = getVisitScopeRecord();
-        visitScopeSelectedPqs = new Set(getVisitScopeStoredPqs(visit).map(x => String((x || {}).pq || '')).filter(Boolean));
-        visitScopeSelectedSteps = new Set(getVisitScopeStoredSteps(visit).map(x => String((x || {}).key || visitScopeStepKey(x || {}))).filter(Boolean));
-        const poolEl=document.getElementById('visitScopePoolFilter'); if(poolEl)poolEl.value='auto';
-        const verificationEl=document.getElementById('visitScopeVerificationFilter'); if(verificationEl)verificationEl.value='all';
-        if (visit && isIcaoOfficialVisit(visit)) {
-            const eligibleCandidates=getVisitScopePoolCandidates(visit);
-            const eligible=new Set(eligibleCandidates.map(x=>String(x.pq)));
-            visitScopeSelectedPqs=new Set([...visitScopeSelectedPqs].filter(pq=>eligible.has(String(pq))));
-            const eligibleSteps=new Set(eligibleCandidates.flatMap(x=>(x.actionItems||[]).map(a=>a.key)));
-            visitScopeSelectedSteps=new Set([...visitScopeSelectedSteps].filter(k=>eligibleSteps.has(k)));
-        }
-        const due = document.getElementById('visitScopeDueDate');
-        if (due && visit && visit.scope && visit.scope.projectionDate) due.value = visit.scope.projectionDate;
-        loadVisitGeneralPreparationFields(visit);
-        renderVisitScopeCandidates(); renderVisitPreparationPanel();
+        const visit = getSelectedVisitWorkflowRecord();
+        const id = visit?.id || null;
         const note = document.getElementById('visitScopeSyncNote');
-        if (note) note.textContent = visit ? `Seçili ziyaret: ${visit.visitName || 'Adsız ziyaret'} | Alan: ${visitArrayValue(visit.areas).join(', ') || '-'} | Birim: ${getVisitUnits(visit).join(', ') || '-'}` : 'Kapsam çalışması için bir ziyaret seçiniz.';
-        if (!silent && !visit && id) alert('Seçilen ziyaret kaydı bulunamadı.');
+        if (note) note.textContent = visit
+            ? `${visitArrayValue(visit.areas).join(', ') || '-'} · ${getVisitUnits(visit).join(', ') || '-'}`
+            : 'Kapsam çalışması için bir ziyaret seçiniz.';
+        const recordChanged = visitScopeLoadedRevision !== visitScopeRevision(visit);
+        const clean = visitScopeEditSignature(captureVisitScopeState()) === visitScopeBaseline;
+        if (activeVisitScopeId !== id || forceReload || (recordChanged && clean)) {
+            loadVisitScopeSelection(id, forceReload);
+        } else {
+            renderVisitScopeCandidates();
+            renderVisitPreparationPanel();
+        }
+        updateVisitScopeSummary();
+        window.renderVisitScopeSourceSyncStatus?.(visit);
     }
+
+    function loadVisitScopeSelection(id, reload = false) {
+        if (id !== activeVisitScopeId && getVisitScopeRecord()) {
+            const state = captureVisitScopeState();
+            if (visitScopeEditSignature(state) !== visitScopeBaseline) {
+                visitScopeDrafts.set(activeVisitScopeId, { state, baseline:visitScopeBaseline, revision:visitScopeLoadedRevision });
+            }
+        }
+        activeVisitScopeId = id;
+        const visit = getVisitScopeRecord();
+        const draft = !reload && visitScopeDrafts.get(id);
+        visitScopeDrafts.delete(id);
+        if (draft) {
+            visitScopeBaseline = draft.baseline;
+            visitScopeLoadedRevision = draft.revision;
+            restoreVisitScopeState(draft.state);
+            return;
+        }
+        visitScopeSelectedPqs = new Set(getVisitScopeStoredPqs(visit).map(x => String(x.pq || '')).filter(Boolean));
+        visitScopeSelectedSteps = new Set(getVisitScopeStoredSteps(visit).map(x => window.visitScopeStableStepKey?.(x) || x.key || visitScopeStepKey(x)).filter(Boolean));
+        const defaults = {visitScopeSearch:'', visitScopePoolFilter:'auto', visitScopeVerificationFilter:'all',
+            visitScopeStatusFilter:'all', visitScopeStepFilter:'all', visitScopeDueDate:visit?.scope?.projectionDate||''};
+        for (const [fieldId,value] of Object.entries(defaults)) {
+            const field = document.getElementById(fieldId);
+            if (field) field.value = value;
+        }
+        resetVisitPreparationForm();
+        loadVisitGeneralPreparationFields(visit);
+        renderVisitScopeCandidates();
+        renderVisitPreparationPanel();
+        visitScopeBaseline = visitScopeEditSignature(captureVisitScopeState());
+        visitScopeLoadedRevision = visitScopeRevision(visit);
+    }
+
     function openVisitScopeForVisit(id) {
-        switchTab('visit-scope');
-        const select = document.getElementById('visitScopeVisitSelect'); if (select) select.value = id;
-        loadVisitScopeSelection(id);
+        return id ? chooseVisitWorkflow(id, 'visit-scope') : switchTab('visit-scope');
     }
     function clearVisitScopeLocalFilters() {
         const q=document.getElementById('visitScopeSearch'), pool=document.getElementById('visitScopePoolFilter'), verification=document.getElementById('visitScopeVerificationFilter'), s=document.getElementById('visitScopeStatusFilter'), st=document.getElementById('visitScopeStepFilter');
@@ -5475,7 +5588,14 @@ const I18N = {
     function renderVisitScopeCandidates() {
         const list = document.getElementById('visitScopePqList'); if (!list) return;
         const visit = getVisitScopeRecord();
-        if (!visit) { list.innerHTML='<div class="visit-scope-empty">Kapsam oluşturmak için bir ziyaret seçiniz.</div>'; updateVisitScopeKpis([]); return; }
+        if (!visit) {
+            list.innerHTML = '<div class="visit-scope-empty">Kapsam oluşturmak için bir ziyaret seçiniz.</div>';
+            const count = document.getElementById('visitScopeListCount');
+            if (count) count.textContent = '0 PQ';
+            updateVisitScopeVerificationFilterCounts([]);
+            updateVisitScopeKpis([]);
+            return;
+        }
         const referenceNote=document.getElementById('visitScopePqReferenceNote');
         if(referenceNote&&window.isIcaoPqLibraryLoaded?.()){referenceNote.hidden=true;referenceNote.textContent='';}
         const catalogOption=document.querySelector('#visitScopePoolFilter option[value="catalog"]');
@@ -5532,14 +5652,17 @@ const I18N = {
     async function saveVisitScopeAndGeneralPreparation() {
         const visit=getVisitScopeRecord(); if(!visit)return alert('Önce bir ziyaret seçiniz.');
         if(!firebase.auth().currentUser)return alert('Kayıt için yetkili giriş gereklidir.');
+        if (visitScopeLoadedRevision !== visitScopeRevision(visit)) {
+            return alert('Kaydedilmiş kapsam veya genel hazırlık değişti. Yerel düzenlemelerinizi gözden geçirip Yenile ile son kaydı açın.');
+        }
         if(!visitScopeSelectedPqs.size)return alert('Ziyaret kapsamına en az bir PQ ekleyiniz.');
         if(isIcaoOfficialVisit(visit)){getVisitScopePoolCandidates(visit).filter(x=>visitScopeSelectedPqs.has(x.pq)).forEach(x=>x.actionItems.forEach(a=>visitScopeSelectedSteps.add(a.key)));}
         const actor=getCurrentVisitUser(), now=new Date().toISOString(), snapshots=buildVisitScopeSnapshots();
-        const existingPrep=(visit.preparation||{});
-        const scope={pqs:snapshots.pqs,steps:snapshots.steps,projectionDate:(document.getElementById('visitScopeDueDate')||{}).value||'',updatedAt:now,updatedBy:actor,moduleVersion:'visit-package-2'};
-        const preparation={...existingPrep,general:getVisitGeneralPreparationFromForm(),records:getVisitPreparationRecords(visit),updatedAt:now,updatedBy:actor,moduleVersion:'visit-package-2'};
+        const scope={...(visit.scope||{}),pqs:snapshots.pqs,steps:snapshots.steps,projectionDate:(document.getElementById('visitScopeDueDate')||{}).value||'',updatedAt:now,updatedBy:actor,moduleVersion:'visit-package-2'};
+        const preparation={general:getVisitGeneralPreparationFromForm(),updatedAt:now,updatedBy:actor,moduleVersion:'visit-package-2'};
+        const savedSignature = visitScopeEditSignature(captureVisitScopeState());
         const btn=document.getElementById('visitScopeSaveButton');if(btn){btn.disabled=true;btn.textContent='Kaydediliyor...';}
-        try{const updates={};updates[`icao_visits/${visit.id}/scope`]=scope;updates[`icao_visits/${visit.id}/preparation`]=preparation;updates[`icao_visits/${visit.id}/updatedAt`]=now;updates[`icao_visits/${visit.id}/updatedBy`]=actor;updates[`icao_visits/${visit.id}/moduleVersion`]='visit-package-2';addVisitAuditToUpdates(updates,visit.id,'scope','scope',visit.scope||{},scope,'Ziyaret PQ/CAP kapsamı güncellendi.',now,actor,{});addVisitAuditToUpdates(updates,visit.id,'general_preparation','general',visit.preparation||{},preparation,'Ziyaret genel hazırlık bilgileri güncellendi.',now,actor,{});await db.ref().update(updates);alert('Ziyaret kapsamı ve genel hazırlık bilgileri Firebase üzerinde kaydedildi.');}
+        try{const updates={};updates[`icao_visits/${visit.id}/scope`]=scope;for (const [field,value] of Object.entries(preparation)) updates[`icao_visits/${visit.id}/preparation/${field}`]=value;updates[`icao_visits/${visit.id}/updatedAt`]=now;updates[`icao_visits/${visit.id}/updatedBy`]=actor;updates[`icao_visits/${visit.id}/moduleVersion`]='visit-package-2';addVisitAuditToUpdates(updates,visit.id,'scope','scope',visit.scope||{},scope,'Ziyaret PQ/CAP kapsamı güncellendi.',now,actor,{});addVisitAuditToUpdates(updates,visit.id,'general_preparation','general',visit.preparation||{},preparation,'Ziyaret genel hazırlık bilgileri güncellendi.',now,actor,{});await db.ref().update(updates);if(activeVisitScopeId===visit.id){visitScopeBaseline=savedSignature;visitScopeLoadedRevision=visitScopeRevision({scope,preparation});}alert('Ziyaret kapsamı ve genel hazırlık bilgileri Firebase üzerinde kaydedildi.');}
         catch(error){console.error(error);alert('Kapsam kaydedilemedi: '+(error.message||error));}
         finally{if(btn){btn.disabled=false;btn.textContent='💾 Kapsamı ve Genel Hazırlığı Kaydet';}}
     }
@@ -5655,8 +5778,8 @@ const I18N = {
     const VISIT_FIELD_RECORD_STATUSES = {draft:'Taslak',open:'Açık',waiting:'Bilgi / kanıt bekleniyor',evaluation:'Değerlendirmede',completed:'Tamamlandı',cancelled:'İptal edildi'};
 
     function getVisitWorkspaceVisit() {
-        const id = activeVisitWorkspaceId || ((document.getElementById('visitWorkspaceVisitSelect') || {}).value || '');
-        return id && icaoVisits[id] && !icaoVisits[id].isDeleted && !isIcaoOfficialVisit(icaoVisits[id]) ? {id,...icaoVisits[id]} : null;
+        const visit = findVisitRecord(activeVisitWorkspaceId);
+        return visit && !isIcaoOfficialVisit(visit) ? visit : null;
     }
     function getVisitFieldworkRecords(visit, includeDeleted = false) {
         const records = visitArrayValue((((visit || {}).fieldwork || {}).records)).map(r => ({...(r || {})}));
@@ -5679,24 +5802,17 @@ const I18N = {
         return '';
     }
     function renderVisitWorkspaceModule(forceReload = false) {
-        const select = document.getElementById('visitWorkspaceVisitSelect');
-        if (!select) return;
         populateVisitWorkspaceControls();
-        const visits = getInternalWorkflowVisitRecords().sort((a,b) => String(a.visitName||'').localeCompare(String(b.visitName||''),'tr'));
-        const desired = activeVisitWorkspaceId || select.value || '';
-        select.innerHTML = '<option value="">Bir ziyaret seçiniz...</option>' + visits.map(v => {
-            const scopeCount = getVisitScopeStoredPqs(v).length;
-            return `<option value="${escapeHtml(v.id)}">${escapeHtml(v.visitName||'Adsız ziyaret')} — ${scopeCount} PQ — ${escapeHtml(formatVisitDateRange(v.plannedStart,v.plannedEnd))}</option>`;
-        }).join('');
-        if (desired && visits.some(v=>v.id===desired)) select.value=desired;
-        else if (forceReload && visits.length===1) select.value=visits[0].id;
-        if (select.value && (forceReload || activeVisitWorkspaceId !== select.value)) loadVisitWorkspaceSelection(select.value,true);
-        else if (!select.value) {
-            activeVisitWorkspaceId=null; activeVisitWorkspaceTarget={type:'visit',key:'visit',label:'Ziyaret geneli',pq:'',step:'',snapshot:null};
-            renderVisitWorkspaceTargets(); renderVisitWorkspaceRecords(); updateVisitWorkspaceKpis();
-        } else {
-            activeVisitWorkspaceId=select.value; renderVisitWorkspaceTargets(); renderVisitWorkspaceRecords(); updateVisitWorkspaceKpis(); renderVisitWorkspaceSelectedTarget();
+        const selected = getSelectedVisitWorkflowRecord();
+        const id = selected && !isIcaoOfficialVisit(selected) ? selected.id : null;
+        if (activeVisitWorkspaceId !== id || forceReload) loadVisitWorkspaceSelection(id, true);
+        else {
+            renderVisitWorkspaceTargets();
+            renderVisitWorkspaceRecords();
+            updateVisitWorkspaceKpis();
+            renderVisitWorkspaceSelectedTarget();
         }
+        window.renderVisitWorkspaceSourceSyncStatus?.(getVisitWorkspaceVisit());
     }
     function populateVisitWorkspaceControls() {
         const fill = (id, map, allLabel) => {
@@ -5710,7 +5826,9 @@ const I18N = {
         Object.entries(defaults).forEach(([id,val])=>{const el=document.getElementById(id);if(el&&!el.value)el.value=val;});
     }
     function loadVisitWorkspaceSelection(id, silent = false) {
+        if (id !== activeVisitWorkspaceId) flushVisitWorkspaceDraft();
         activeVisitWorkspaceId=id||null;
+        setVisitWorkspaceSaveStatus('');
         visitWorkspaceBulkSelectedPqs.clear();closeVisitWorkspaceBulkAssessmentModal();
         activeVisitWorkspaceTarget={type:'visit',key:'visit',label:'Ziyaret geneli',pq:'',step:'',snapshot:null};
         resetVisitWorkspaceForm(false);
@@ -5794,6 +5912,7 @@ const I18N = {
         const visit=getVisitWorkspaceVisit();if(!visit)return alert('Önce bir ziyaret seçiniz.');
         const key=decodeURIComponent(encodedKey||''); const target=getVisitWorkspaceTargets(visit).find(t=>t.type===type&&t.key===key);
         if(!target)return alert('Seçilen ziyaret hedefi bulunamadı.');
+        flushVisitWorkspaceDraft();
         activeVisitWorkspaceTarget=target; resetVisitWorkspaceForm(false); renderVisitWorkspaceTargets(); renderVisitWorkspaceSelectedTarget(); renderVisitWorkspacePqReference(); restoreVisitWorkspaceDraft();
     }
     function renderVisitWorkspaceSelectedTarget() {
@@ -5822,10 +5941,20 @@ const I18N = {
         };
     }
     function scheduleVisitWorkspaceDraftSave() {
-        clearTimeout(visitWorkspaceDraftTimer); visitWorkspaceDraftTimer=setTimeout(()=>{
-            const key=getVisitWorkspaceDraftKey(); const id=((document.getElementById('visitWorkspaceRecordId')||{}).value||''); if(!key||id)return;
-            try{localStorage.setItem(key,JSON.stringify({...collectVisitWorkspaceFormData(),savedAt:new Date().toISOString()}));const n=document.getElementById('visitWorkspaceDraftNote');if(n)n.textContent='Taslak bu tarayıcıda geçici olarak kaydedildi.';}catch(e){console.warn(e);}
-        },450);
+        clearTimeout(visitWorkspaceDraftTimer);
+        visitWorkspaceDraftTimer = setTimeout(flushVisitWorkspaceDraft, 450);
+    }
+    function flushVisitWorkspaceDraft() {
+        if (!visitWorkspaceDraftTimer) return;
+        clearTimeout(visitWorkspaceDraftTimer);
+        visitWorkspaceDraftTimer = null;
+        const key = getVisitWorkspaceDraftKey();
+        if (!key || document.getElementById('visitWorkspaceRecordId')?.value) return;
+        try {
+            localStorage.setItem(key,JSON.stringify({...collectVisitWorkspaceFormData(),savedAt:new Date().toISOString()}));
+            const note = document.getElementById('visitWorkspaceDraftNote');
+            if (note) note.textContent = 'Taslak bu tarayıcıda geçici olarak kaydedildi.';
+        } catch (error) { console.warn(error); }
     }
     function restoreVisitWorkspaceDraft() {
         const id=((document.getElementById('visitWorkspaceRecordId')||{}).value||'');if(id)return;
@@ -5864,6 +5993,7 @@ const I18N = {
         const visit = getVisitWorkspaceVisit();
         if (!visit) return alert('Önce bir ziyaret seçiniz.');
 
+        const draftKey = getVisitWorkspaceDraftKey();
         const data = collectVisitWorkspaceFormData();
         if (!data.noteText) return alert('Not / tespit / açıklama alanını doldurunuz.');
         if (data.followUpRequired && !data.followUpDate) return alert('Takip gerekli seçildiğinde takip tarihi girilmelidir.');
@@ -5947,10 +6077,19 @@ const I18N = {
                 throw new Error('Firebase doğrulamasında güncel kayıt sürümü okunamadı.');
             }
 
-            clearVisitWorkspaceDraft();
-            resetVisitWorkspaceForm(false);
+            if (activeVisitWorkspaceId === visit.id && getVisitWorkspaceDraftKey() === draftKey) {
+                clearTimeout(visitWorkspaceDraftTimer);
+                visitWorkspaceDraftTimer = null;
+                clearVisitWorkspaceDraft();
+                resetVisitWorkspaceForm(false);
+            } else if (draftKey) {
+                try {
+                    const savedDraft = JSON.parse(localStorage.getItem(draftKey)||'null');
+                    if (savedDraft && Object.entries(data).every(([key,value])=>savedDraft[key]===value)) localStorage.removeItem(draftKey);
+                } catch (_) {}
+            }
             const successMessage = isUpdate ? 'Saha kaydı Firebase üzerinde başarıyla güncellendi.' : 'Saha kaydı Firebase üzerinde başarıyla kaydedildi.';
-            setVisitWorkspaceSaveStatus(successMessage + '  ' + new Date().toLocaleTimeString('tr-TR', {hour:'2-digit', minute:'2-digit'}), 'success', 10000);
+            if (activeVisitWorkspaceId === visit.id) setVisitWorkspaceSaveStatus(successMessage + '  ' + new Date().toLocaleTimeString('tr-TR', {hour:'2-digit', minute:'2-digit'}), 'success', 10000);
             if (typeof showAppRuntimeToast === 'function') showAppRuntimeToast(successMessage, 'success');
         } catch (e) {
             console.error('Saha kaydı Firebase yazma hatası:', e);
@@ -6102,7 +6241,7 @@ const I18N = {
         addVisitAuditToUpdates(updates,item.visitId,'consultation',item.sourceRecordId,'create',{},consultRecord,'Takip kaydından danışma kaydı oluşturuldu.',now,actor,{pq:item.source.pq||'',step:item.source.step||''});addVisitAuditToUpdates(updates,item.visitId,'followup',item.sourceRecordId,currentFollow&&currentFollow.createdAt?'update':'create',currentFollow,followRecord,'Takip kaydı danışma sürecine bağlandı.',now,actor,{pq:item.source.pq||'',step:item.source.step||''});
         try{await db.ref().update(updates);alert('Danışma kaydı oluşturuldu ve takip kaydına bağlandı.');}catch(e){console.error(e);alert('Danışma kaydı oluşturulamadı: '+(e.message||e));}
     }
-    function openLinkedConsultationFromFollowUp(){if(!activeVisitFollowUpKey)return alert('Önce bir takip kaydı seçiniz.');const item=getAllVisitFollowUpItems().find(i=>i.key===activeVisitFollowUpKey);const id=(document.getElementById('visitFollowLinkedConsultation')||{}).value||item&&item.linkedConsultationId;if(!item||!id)return alert('Bağlı danışma kaydı seçilmemiş.');switchTab('visit-consultation');renderVisitConsultationModule();selectVisitConsultationItem(encodeURIComponent(`${item.visitId}::${id}`));}
+    function openLinkedConsultationFromFollowUp(){if(!activeVisitFollowUpKey)return alert('Önce bir takip kaydı seçiniz.');const item=getAllVisitFollowUpItems().find(i=>i.key===activeVisitFollowUpKey);const id=(document.getElementById('visitFollowLinkedConsultation')||{}).value||item&&item.linkedConsultationId;if(!item||!id)return alert('Bağlı danışma kaydı seçilmemiş.');if(!chooseVisitWorkflow(item.visitId,'visit-consultation'))return;selectVisitConsultationItem(encodeURIComponent(`${item.visitId}::${id}`));}
     function renderVisitConsultationFollowLink(item){
         const select=document.getElementById('visitConsultLinkedFollowUp');if(!select)return;const options=getVisitFollowUpLinkOptions(item.visitId);const same=options.find(o=>o.sourceRecordId===item.sourceRecordId);const selected=item.linkedFollowUpId||(same?same.sourceRecordId:'');
         select.innerHTML='<option value="">Bağlantı yok</option>'+options.map(o=>`<option value="${escapeHtml(o.sourceRecordId)}">${escapeHtml(o.sourceRecordId===item.sourceRecordId?'Aynı saha kaydı — '+(VISIT_FOLLOW_STATUSES[o.status]||o.status):(o.source.targetLabel||'Ziyaret geneli')+' — '+(VISIT_FOLLOW_STATUSES[o.status]||o.status))}</option>`).join('');if(selected&&Array.from(select.options).some(o=>o.value===selected))select.value=selected;else select.value='';updateVisitConsultationFollowLinkState();
@@ -6112,7 +6251,7 @@ const I18N = {
         if(openBtn)openBtn.disabled=!id;if(evalBtn)evalBtn.disabled=!id||!(status==='completed'||status==='response_received'||response);if(!info)return;info.className='visit-process-link-info'+(id?' linked':'');
         if(id){const item=activeVisitConsultationKey?getAllVisitConsultationItems().find(i=>i.key===activeVisitConsultationKey):null;const f=item?getVisitFollowUpLinkOptions(item.visitId).find(x=>x.sourceRecordId===id):null;info.textContent=f?`Bağlı takip: ${VISIT_FOLLOW_STATUSES[f.status]||f.status} — ${formatVisitDate(f.followUpDate)}`:'Bağlı takip kaydı seçildi.';}else info.textContent='Bağlı takip kaydı bulunmuyor.';
     }
-    function openLinkedFollowUpFromConsultation(){if(!activeVisitConsultationKey)return alert('Önce bir danışma kaydı seçiniz.');const item=getAllVisitConsultationItems().find(i=>i.key===activeVisitConsultationKey);const id=(document.getElementById('visitConsultLinkedFollowUp')||{}).value||item&&item.linkedFollowUpId;if(!item||!id)return alert('Bağlı takip kaydı seçilmemiş.');switchTab('visit-followup');renderVisitFollowUpModule();selectVisitFollowUp(encodeURIComponent(`${item.visitId}::${id}`));}
+    function openLinkedFollowUpFromConsultation(){if(!activeVisitConsultationKey)return alert('Önce bir danışma kaydı seçiniz.');const item=getAllVisitConsultationItems().find(i=>i.key===activeVisitConsultationKey);const id=(document.getElementById('visitConsultLinkedFollowUp')||{}).value||item&&item.linkedFollowUpId;if(!item||!id)return alert('Bağlı takip kaydı seçilmemiş.');if(!chooseVisitWorkflow(item.visitId,'visit-followup'))return;selectVisitFollowUp(encodeURIComponent(`${item.visitId}::${id}`));}
     async function moveLinkedFollowUpToEvaluation(){
         if(!activeVisitConsultationKey)return alert('Önce bir danışma kaydı seçiniz.');const item=getAllVisitConsultationItems().find(i=>i.key===activeVisitConsultationKey);const followId=(document.getElementById('visitConsultLinkedFollowUp')||{}).value||item&&item.linkedFollowUpId;if(!item||!followId)return alert('Bağlı takip kaydı bulunmuyor.');const follow=getVisitFollowUpLinkOptions(item.visitId).find(f=>f.sourceRecordId===followId);if(!follow)return alert('Bağlı takip kaydı bulunamadı.');
         const consultStatus=(document.getElementById('visitConsultStatus')||{}).value||item.status;const response=String((document.getElementById('visitConsultResponseText')||{}).value||item.responseText||'').trim();if(!['completed','response_received'].includes(consultStatus)&&!response)return alert('Takibi değerlendirmeye almak için danışma cevabı alınmış veya danışma tamamlanmış olmalıdır.');
@@ -6125,15 +6264,17 @@ const I18N = {
         if(status){const v=status.value;status.innerHTML=Object.entries(VISIT_FOLLOW_STATUSES).map(([k,l])=>`<option value="${k}">${l}</option>`).join('');status.value=v&&VISIT_FOLLOW_STATUSES[v]?v:'open';}
         if(closure){const v=closure.value;closure.innerHTML='<option value="">Seçiniz...</option>'+Object.entries(VISIT_FOLLOW_CLOSURE_DECISIONS).map(([k,l])=>`<option value="${k}">${l}</option>`).join('');if(v&&VISIT_FOLLOW_CLOSURE_DECISIONS[v])closure.value=v;}
     }
-    function renderVisitFollowUpModule(forceReload=false){
-        populateVisitFollowUpControls(); const visitSelect=document.getElementById('visitFollowVisitFilter');
-        if(visitSelect){const current=visitSelect.value||'all';visitSelect.innerHTML='<option value="all">Tüm ziyaretler</option>'+getInternalWorkflowVisitRecords().map(v=>`<option value="${escapeHtml(v.id)}">${escapeHtml(v.visitName||'Adsız ziyaret')}</option>`).join('');visitSelect.value=Array.from(visitSelect.options).some(o=>o.value===current)?current:'all';}
-        renderVisitFollowUpList(); if(forceReload&&activeVisitFollowUpKey)selectVisitFollowUp(activeVisitFollowUpKey,true);
+    function renderVisitFollowUpModule(forceReload = false) {
+        populateVisitFollowUpControls();
+        const item = activeVisitFollowUpKey && getAllVisitFollowUpItems().find(i => i.key === activeVisitFollowUpKey);
+        if (activeVisitFollowUpKey && (!item || !inSelectedVisitWorkflow(item.visitId))) resetVisitFollowUpForm();
+        else if (forceReload && item) selectVisitFollowUp(encodeURIComponent(item.key), true);
+        else renderVisitFollowUpList();
     }
     function getFilteredVisitFollowUpItems(){
-        const visit=(document.getElementById('visitFollowVisitFilter')||{}).value||'all';const timing=(document.getElementById('visitFollowTimingFilter')||{}).value||'all';const status=(document.getElementById('visitFollowStatusFilter')||{}).value||'all';const priority=(document.getElementById('visitFollowPriorityFilter')||{}).value||'all';const q=((document.getElementById('visitFollowSearch')||{}).value||'').trim().toLocaleLowerCase('tr');
+        const timing=(document.getElementById('visitFollowTimingFilter')||{}).value||'all';const status=(document.getElementById('visitFollowStatusFilter')||{}).value||'all';const priority=(document.getElementById('visitFollowPriorityFilter')||{}).value||'all';const q=((document.getElementById('visitFollowSearch')||{}).value||'').trim().toLocaleLowerCase('tr');
         return getAllVisitFollowUpItems().filter(i=>{
-            if(visit!=='all'&&i.visitId!==visit)return false;
+            if(!inSelectedVisitWorkflow(i.visitId))return false;
             if(timing!=='all'){
                 if(timing==='next7'&&!(i.diff!==null&&i.diff>=0&&i.diff<=7&&!['completed','cancelled'].includes(i.status)))return false;
                 else if(timing==='next30'&&!(i.diff!==null&&i.diff>=0&&i.diff<=30&&!['completed','cancelled'].includes(i.status)))return false;
@@ -6143,7 +6284,7 @@ const I18N = {
             if(q&&!([i.visitName,i.visitAreas.join(' '),i.visitUnits.join(' '),i.source.targetLabel,i.source.pq,i.source.step,i.source.noteText,i.owner,i.expectedOutput,i.resultNote].join(' ').toLocaleLowerCase('tr').includes(q)))return false;return true;
         });
     }
-    function updateVisitFollowUpKpis(){const all=getAllVisitFollowUpItems();const set={visitFollowKpiTotal:all.length,visitFollowKpiOverdue:all.filter(i=>i.timing==='overdue').length,visitFollowKpiWeek:all.filter(i=>i.diff!==null&&i.diff>=0&&i.diff<=7&&!['completed','cancelled'].includes(i.status)).length,visitFollowKpiEvidence:all.filter(i=>i.status==='waiting_evidence').length,visitFollowKpiRevisit:all.filter(i=>i.status==='revisit_required').length,visitFollowKpiCompleted:all.filter(i=>i.status==='completed').length};Object.entries(set).forEach(([id,v])=>{const el=document.getElementById(id);if(el)el.textContent=v;});}
+    function updateVisitFollowUpKpis(){const all=getAllVisitFollowUpItems().filter(i=>inSelectedVisitWorkflow(i.visitId));const set={visitFollowKpiTotal:all.length,visitFollowKpiOverdue:all.filter(i=>i.timing==='overdue').length,visitFollowKpiWeek:all.filter(i=>i.diff!==null&&i.diff>=0&&i.diff<=7&&!['completed','cancelled'].includes(i.status)).length,visitFollowKpiEvidence:all.filter(i=>i.status==='waiting_evidence').length,visitFollowKpiRevisit:all.filter(i=>i.status==='revisit_required').length,visitFollowKpiCompleted:all.filter(i=>i.status==='completed').length};Object.entries(set).forEach(([id,v])=>{const el=document.getElementById(id);if(el)el.textContent=v;});}
     function renderVisitFollowUpList(){
         const list=document.getElementById('visitFollowList');if(!list)return;const rows=getFilteredVisitFollowUpItems();const count=document.getElementById('visitFollowListCount');if(count)count.textContent=`${rows.length} kayıt`;
         list.innerHTML=rows.length?rows.map(i=>`<button type="button" class="visit-follow-card ${visitFollowTimingClass(i)} ${activeVisitFollowUpKey===i.key?'active':''}" onclick="selectVisitFollowUp('${encodeURIComponent(i.key)}')"><div class="visit-follow-card-title">${escapeHtml(i.visitName)} — ${escapeHtml(i.source.targetLabel||'Ziyaret geneli')}</div><div class="visit-follow-card-meta"><span class="visit-follow-badge ${visitFollowTimingClass(i)}">${escapeHtml(visitFollowTimingLabel(i))}</span> | ${escapeHtml(VISIT_FOLLOW_STATUSES[i.status]||i.status)} | ${escapeHtml(VISIT_FIELD_PRIORITIES[i.priority]||i.priority)}${i.linkedConsultationId?'<span class="visit-linked-badge">Danışmaya bağlı</span>':''}<br>Takip: ${escapeHtml(formatVisitDate(i.followUpDate))} | Sorumlu: ${escapeHtml(i.owner||'Belirtilmedi')}</div><div class="visit-follow-card-note">${escapeHtml(shortenVisitText(i.source.noteText||'',180))}</div></button>`).join(''):'<div class="visit-follow-empty">Seçili ölçütlere uygun takip kaydı bulunamadı.</div>';updateVisitFollowUpKpis();
@@ -6160,8 +6301,8 @@ const I18N = {
         const updates={};updates[`icao_visits/${item.visitId}/followUp/records/${item.sourceRecordId}`]=record;if(existing.linkedConsultationId&&existing.linkedConsultationId!==linkedConsultationId){updates[`icao_visits/${item.visitId}/consultation/records/${existing.linkedConsultationId}/linkedFollowUpId`]=null;}if(linkedConsultationId){updates[`icao_visits/${item.visitId}/consultation/records/${linkedConsultationId}/linkedFollowUpId`]=item.sourceRecordId;updates[`icao_visits/${item.visitId}/consultation/records/${linkedConsultationId}/updatedAt`]=now;updates[`icao_visits/${item.visitId}/consultation/records/${linkedConsultationId}/updatedBy`]=actor;}updates[`icao_visits/${item.visitId}/followUp/updatedAt`]=now;updates[`icao_visits/${item.visitId}/followUp/updatedBy`]=actor;updates[`icao_visits/${item.visitId}/followUp/moduleVersion`]='visit-package-4-followup';addVisitAuditToUpdates(updates,item.visitId,'followup',item.sourceRecordId,existing&&existing.createdAt?'update':'create',existing,record,existing&&existing.createdAt?'Takip kaydı güncellendi.':'Takip yönetimi kaydı oluşturuldu.',now,actor,{pq:item.source.pq||'',step:item.source.step||''});
         try{await db.ref().update(updates);alert('Takip kaydı güncellendi.');}catch(e){console.error(e);alert('Takip kaydı kaydedilemedi: '+(e.message||e));}
     }
-    function clearVisitFollowUpFilters(){['visitFollowVisitFilter','visitFollowTimingFilter','visitFollowStatusFilter','visitFollowPriorityFilter'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='all';});const q=document.getElementById('visitFollowSearch');if(q)q.value='';renderVisitFollowUpList();}
-    function openSelectedFollowUpInWorkspace(){if(!activeVisitFollowUpKey)return alert('Önce bir takip kaydı seçiniz.');const item=getAllVisitFollowUpItems().find(i=>i.key===activeVisitFollowUpKey);if(!item)return;switchTab('visit-workspace');const sel=document.getElementById('visitWorkspaceVisitSelect');if(sel)sel.value=item.visitId;loadVisitWorkspaceSelection(item.visitId,true);const s=item.source;if(s.targetType&&s.targetKey)selectVisitWorkspaceTarget(s.targetType,encodeURIComponent(s.targetKey));}
+    function clearVisitFollowUpFilters(){['visitFollowTimingFilter','visitFollowStatusFilter','visitFollowPriorityFilter'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='all';});const q=document.getElementById('visitFollowSearch');if(q)q.value='';renderVisitFollowUpList();}
+    function openSelectedFollowUpInWorkspace(){if(!activeVisitFollowUpKey)return alert('Önce bir takip kaydı seçiniz.');const item=getAllVisitFollowUpItems().find(i=>i.key===activeVisitFollowUpKey);if(!item)return;if(!chooseVisitWorkflow(item.visitId,'visit-workspace'))return;const s=item.source;if(s.targetType&&s.targetKey)selectVisitWorkspaceTarget(s.targetType,encodeURIComponent(s.targetKey));}
     function buildVisitFollowUpExportRows(rows){return rows.map(i=>({'Ziyaret':i.visitName,'Denetim Alanı':i.visitAreas.join(', '),'Birim':i.visitUnits.join(' | '),'PQ':i.source.pq||'','Step':i.source.step||'','Hedef':i.source.targetLabel||'','Saha Notu':fullTextForExcel(i.source.noteText||''),'Öncelik':VISIT_FIELD_PRIORITIES[i.priority]||i.priority,'Takip Durumu':VISIT_FOLLOW_STATUSES[i.status]||i.status,'Takip Tarihi':i.followUpDate||'','Zaman Durumu':visitFollowTimingLabel(i),'Gecikme Günü':i.daysLate||0,'Aksiyon Sorumlusu':i.owner||'','Beklenen Çıktı / Kanıt':fullTextForExcel(i.expectedOutput||''),'Alınan Bilgi / Kanıt':fullTextForExcel(i.evidenceReceived||''),'Takip Değerlendirmesi':fullTextForExcel(i.resultNote||''),'Kapanış Kararı':VISIT_FOLLOW_CLOSURE_DECISIONS[i.closureDecision]||i.closureDecision||'','Kapanış Tarihi':i.closureDate||'','Bağlı Danışma Kaydı':i.linkedConsultationId||''}));}
     function exportVisitFollowUpExcel(){const items=getFilteredVisitFollowUpItems();if(!items.length)return alert('Dışa aktarılacak takip kaydı bulunamadı.');const rows=buildVisitFollowUpExportRows(items);const wb=createReportWorkbook({title:'Ziyaret Takip Yönetimi',subject:'USOAP CMA ziyaret takip kayıtları'});addJsonSheet(wb,'Takip_Kayitlari',rows);addJsonSheet(wb,'Geciken_Takipler',rows.filter(r=>r['Gecikme Günü']>0));addJsonSheet(wb,'Kanıt_Bekleyenler',rows.filter(r=>r['Takip Durumu']==='Kanıt bekleniyor'));addJsonSheet(wb,'Tamamlanan_Takipler',rows.filter(r=>r['Takip Durumu']==='Tamamlandı'));downloadReportWorkbook(wb,'Ziyaret_Takip_Yonetimi.xlsx');}
     function buildVisitFollowUpPdfDefinition(items){const content=[{text:'Ziyaret Yönetimi - Takip',style:'header'},{text:`Rapor tarihi: ${formatLongTurkishDate(new Date())} | Takip kaydı: ${items.length} | Geciken: ${items.filter(i=>i.timing==='overdue').length}`,style:'subheader'}];items.forEach((i,idx)=>{content.push({text:`${idx+1}. ${i.visitName} — ${i.source.targetLabel||'Ziyaret geneli'}`,style:'visitFollowPdfTitle',pageBreak:idx>0&&idx%9===0?'before':undefined},{table:{widths:[125,'*'],body:[['PQ / Step',`${i.source.pq||'-'} / ${i.source.step||'-'}`],['Takip durumu',VISIT_FOLLOW_STATUSES[i.status]||i.status],['Takip tarihi',`${formatVisitDate(i.followUpDate)} — ${visitFollowTimingLabel(i)}`],['Sorumlu',i.owner||'-'],['Saha notu',i.source.noteText||'-'],['Beklenen çıktı / kanıt',i.expectedOutput||'-'],['Alınan bilgi / kanıt',i.evidenceReceived||'-'],['Değerlendirme',i.resultNote||'-'],['Bağlı danışma',i.linkedConsultationId||'-'],['Kapanış',`${VISIT_FOLLOW_CLOSURE_DECISIONS[i.closureDecision]||'-'} | ${formatVisitDate(i.closureDate)}`]].map(r=>[{text:r[0],bold:true,fillColor:'#f1f5f9'},fullTextForPdf(r[1])])},layout:'lightHorizontalLines',margin:[0,0,0,9]});});return createStandardPdfDefinition(content,{pageOrientation:'portrait',pageSize:'A4',styles:{visitFollowPdfTitle:{fontSize:9,bold:true,color:'#1d4ed8',margin:[0,7,0,3]}},defaultStyle:{font:'Roboto',fontSize:8}});}
@@ -6228,21 +6369,28 @@ const I18N = {
         const impact=document.getElementById('visitConsultCapImpact'),impactCurrent=impact?impact.value:'';if(impact){impact.innerHTML='<option value="">Seçiniz...</option>'+Object.entries(VISIT_CONSULT_CAP_IMPACTS).map(([k,v])=>`<option value="${k}">${escapeHtml(v)}</option>`).join('');if(impactCurrent&&Array.from(impact.options).some(o=>o.value===impactCurrent))impact.value=impactCurrent;}
         const status=document.getElementById('visitConsultStatus');if(status&&!status.value)status.value='open';const priority=document.getElementById('visitConsultPriority');if(priority&&!priority.value)priority.value='medium';
     }
-    function renderVisitConsultationModule(){
-        const visitFilter=document.getElementById('visitConsultVisitFilter');if(!visitFilter)return;populateVisitConsultationControls();const items=getAllVisitConsultationItems();const visits=getInternalWorkflowVisitRecords().filter(v=>items.some(i=>i.visitId===v.id));const currentVisit=visitFilter.value;
-        visitFilter.innerHTML='<option value="all">Tüm ziyaretler</option>'+visits.map(v=>`<option value="${escapeHtml(v.id)}">${escapeHtml(v.visitName||'Adsız ziyaret')}</option>`).join('');if(currentVisit&&Array.from(visitFilter.options).some(o=>o.value===currentVisit))visitFilter.value=currentVisit;
-        const authorityFilter=document.getElementById('visitConsultAuthorityFilter');const currentAuthority=authorityFilter?authorityFilter.value:'all';const authorities=Array.from(new Set(items.map(i=>String(i.authority||'').trim()).filter(Boolean))).sort((a,b)=>a.localeCompare(b,'tr'));if(authorityFilter){authorityFilter.innerHTML='<option value="all">Tüm makamlar</option>'+authorities.map(a=>`<option value="${escapeHtml(a)}">${escapeHtml(a)}</option>`).join('');if(currentAuthority&&Array.from(authorityFilter.options).some(o=>o.value===currentAuthority))authorityFilter.value=currentAuthority;}
-        renderVisitConsultationList();
+    function renderVisitConsultationModule(forceReload = false) {
+        populateVisitConsultationControls();
+        const items = getAllVisitConsultationItems().filter(i => inSelectedVisitWorkflow(i.visitId));
+        const authorityFilter = document.getElementById('visitConsultAuthorityFilter');
+        const currentAuthority = authorityFilter.value;
+        const authorities = [...new Set(items.map(i => String(i.authority||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'tr'));
+        authorityFilter.innerHTML = '<option value="all">Tüm makamlar</option>'+authorities.map(a=>`<option value="${escapeHtml(a)}">${escapeHtml(a)}</option>`).join('');
+        if (authorities.includes(currentAuthority)) authorityFilter.value = currentAuthority;
+        const item = activeVisitConsultationKey && items.find(i => i.key === activeVisitConsultationKey);
+        if (activeVisitConsultationKey && !item) resetVisitConsultationForm();
+        else if (forceReload && item) selectVisitConsultationItem(encodeURIComponent(item.key));
+        else renderVisitConsultationList();
     }
     function getFilteredVisitConsultationItems(){
-        const visit=(document.getElementById('visitConsultVisitFilter')||{}).value||'all',timing=(document.getElementById('visitConsultTimingFilter')||{}).value||'all',status=(document.getElementById('visitConsultStatusFilter')||{}).value||'all',authority=(document.getElementById('visitConsultAuthorityFilter')||{}).value||'all',q=((document.getElementById('visitConsultSearch')||{}).value||'').trim().toLocaleLowerCase('tr');
+        const timing=(document.getElementById('visitConsultTimingFilter')||{}).value||'all',status=(document.getElementById('visitConsultStatusFilter')||{}).value||'all',authority=(document.getElementById('visitConsultAuthorityFilter')||{}).value||'all',q=((document.getElementById('visitConsultSearch')||{}).value||'').trim().toLocaleLowerCase('tr');
         return getAllVisitConsultationItems().filter(i=>{
-            if(visit!=='all'&&i.visitId!==visit)return false;if(timing!=='all'&&i.timing!==timing)return false;if(status!=='all'&&i.status!==status)return false;if(authority!=='all'&&i.authority!==authority)return false;
+            if(!inSelectedVisitWorkflow(i.visitId))return false;if(timing!=='all'&&i.timing!==timing)return false;if(status!=='all'&&i.status!==status)return false;if(authority!=='all'&&i.authority!==authority)return false;
             return !q||[i.visitName,i.visitAreas.join(' '),i.visitUnits.join(' '),i.source.pq,i.source.step,i.source.targetLabel,i.source.noteText,i.authority,i.topic,i.question,i.responseText,i.decision,i.responsible].join(' ').toLocaleLowerCase('tr').includes(q);
         });
     }
     function renderVisitConsultationList(){
-        const items=getFilteredVisitConsultationItems(),all=getAllVisitConsultationItems();const list=document.getElementById('visitConsultList'),count=document.getElementById('visitConsultListCount');if(count)count.textContent=`${items.length} kayıt`;if(!list)return;
+        const items=getFilteredVisitConsultationItems(),all=getAllVisitConsultationItems().filter(i=>inSelectedVisitWorkflow(i.visitId));const list=document.getElementById('visitConsultList'),count=document.getElementById('visitConsultListCount');if(count)count.textContent=`${items.length} kayıt`;if(!list)return;
         list.innerHTML=items.length?items.map(i=>{const active=i.key===activeVisitConsultationKey;const cls=i.timing==='overdue'?'overdue':i.timing==='today'?'today':['next7','next30'].includes(i.timing)?'upcoming':i.timing==='completed'?'completed':i.timing==='date_risk'?'date-risk':'';const encodedKey=encodeURIComponent(String(i.key||''));return `<button type="button" class="visit-consult-card ${cls} ${active?'active':''}" data-visit-consult-key="${escapeHtml(encodedKey)}"><div class="visit-consult-card-title">${escapeHtml(i.visitName)} — ${escapeHtml(i.source.targetLabel||'Ziyaret geneli')}</div><div class="visit-consult-card-meta">${escapeHtml(VISIT_CONSULT_STATUSES[i.status]||i.status)}${i.linkedFollowUpId?'<span class="visit-linked-badge">Takibe bağlı</span>':''} | ${escapeHtml(i.authority||'Makam belirtilmedi')} | ${escapeHtml(formatVisitDate(i.expectedResponseDate))} | ${escapeHtml(visitConsultTimingLabel(i))}</div><div class="visit-consult-card-note"><b>${escapeHtml(i.topic||'Danışma konusu belirtilmedi')}</b><br>${escapeHtml(shortenVisitText(i.question||i.source.noteText||'',180))}</div></button>`;}).join(''):'<div class="visit-consult-empty">Seçili ölçütlere uygun danışma kaydı bulunamadı.</div>';
         list.querySelectorAll('.visit-consult-card[data-visit-consult-key]').forEach(button=>{
             button.addEventListener('click',event=>{
@@ -6264,8 +6412,8 @@ const I18N = {
         const updates={};updates[`icao_visits/${item.visitId}/consultation/records/${item.sourceRecordId}`]=record;if(existing.linkedFollowUpId&&existing.linkedFollowUpId!==record.linkedFollowUpId){updates[`icao_visits/${item.visitId}/followUp/records/${existing.linkedFollowUpId}/linkedConsultationId`]=null;}if(record.linkedFollowUpId){updates[`icao_visits/${item.visitId}/followUp/records/${record.linkedFollowUpId}/linkedConsultationId`]=item.sourceRecordId;updates[`icao_visits/${item.visitId}/followUp/records/${record.linkedFollowUpId}/updatedAt`]=now;updates[`icao_visits/${item.visitId}/followUp/records/${record.linkedFollowUpId}/updatedBy`]=actor;}updates[`icao_visits/${item.visitId}/consultation/updatedAt`]=now;updates[`icao_visits/${item.visitId}/consultation/updatedBy`]=actor;updates[`icao_visits/${item.visitId}/consultation/moduleVersion`]='visit-package-4-consultation';addVisitAuditToUpdates(updates,item.visitId,'consultation',item.sourceRecordId,existing&&existing.createdAt?'update':'create',existing,record,existing&&existing.createdAt?'Danışma kaydı güncellendi.':'Danışma yönetimi kaydı oluşturuldu.',now,actor,{pq:item.source.pq||'',step:item.source.step||''});
         try{await db.ref().update(updates);alert('Danışma kaydı güncellendi.');}catch(e){console.error(e);alert('Danışma kaydı kaydedilemedi: '+(e.message||e));}
     }
-    function clearVisitConsultationFilters(){['visitConsultVisitFilter','visitConsultTimingFilter','visitConsultStatusFilter','visitConsultAuthorityFilter'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='all';});const q=document.getElementById('visitConsultSearch');if(q)q.value='';renderVisitConsultationList();}
-    function openSelectedConsultationInWorkspace(){if(!activeVisitConsultationKey)return alert('Önce bir danışma kaydı seçiniz.');const item=getAllVisitConsultationItems().find(i=>i.key===activeVisitConsultationKey);if(!item)return;switchTab('visit-workspace');const sel=document.getElementById('visitWorkspaceVisitSelect');if(sel)sel.value=item.visitId;loadVisitWorkspaceSelection(item.visitId,true);const s=item.source;if(s.targetType&&s.targetKey)selectVisitWorkspaceTarget(s.targetType,encodeURIComponent(s.targetKey));}
+    function clearVisitConsultationFilters(){['visitConsultTimingFilter','visitConsultStatusFilter','visitConsultAuthorityFilter'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='all';});const q=document.getElementById('visitConsultSearch');if(q)q.value='';renderVisitConsultationList();}
+    function openSelectedConsultationInWorkspace(){if(!activeVisitConsultationKey)return alert('Önce bir danışma kaydı seçiniz.');const item=getAllVisitConsultationItems().find(i=>i.key===activeVisitConsultationKey);if(!item)return;if(!chooseVisitWorkflow(item.visitId,'visit-workspace'))return;const s=item.source;if(s.targetType&&s.targetKey)selectVisitWorkspaceTarget(s.targetType,encodeURIComponent(s.targetKey));}
     function buildVisitConsultationExportRows(rows){return rows.map(i=>({'Ziyaret':i.visitName,'Denetim Alanı':i.visitAreas.join(', '),'Birim':i.visitUnits.join(' | '),'PQ':i.source.pq||'','Step':i.source.step||'','Hedef':i.source.targetLabel||'','Saha Notu':fullTextForExcel(i.source.noteText||''),'Öncelik':VISIT_FIELD_PRIORITIES[i.priority]||i.priority,'Danışma Durumu':VISIT_CONSULT_STATUSES[i.status]||i.status,'Danışılacak Makam':i.authority||'','Danışma Konusu':fullTextForExcel(i.topic||''),'Sorulacak Soru / Görüş Talebi':fullTextForExcel(i.question||''),'Danışma Yöntemi':VISIT_CONSULT_METHODS[i.method]||i.method||'','Talep Tarihi':i.requestDate||'','Yazı / Kayıt Referansı':i.referenceNo||'','Cevap Beklenen Tarih':i.expectedResponseDate||'','Zaman Durumu':visitConsultTimingLabel(i),'Gecikme Günü':i.daysLate||0,'Süreç Sorumlusu':i.responsible||'','Cevap Tarihi':i.responseDate||'','Gelen Cevap / Görüş':fullTextForExcel(i.responseText||''),'Alınan Karar / İşlem':fullTextForExcel(i.decision||''),'PQ/CAP Etkisi':VISIT_CONSULT_CAP_IMPACTS[i.capImpact]||i.capImpact||'','Sonraki İşlem Tarihi':i.nextActionDate||'','Kapanış Tarihi':i.closureDate||'','Bağlı Takip Kaydı':i.linkedFollowUpId||''}));}
     function exportVisitConsultationExcel(){const items=getFilteredVisitConsultationItems();if(!items.length)return alert('Dışa aktarılacak danışma kaydı bulunamadı.');const rows=buildVisitConsultationExportRows(items);const wb=createReportWorkbook({title:'Ziyaret Danışma Yönetimi',subject:'USOAP CMA ziyaret danışma kayıtları'});addJsonSheet(wb,'Danisma_Kayitlari',rows);addJsonSheet(wb,'Cevabi_Gecikenler',rows.filter(r=>r['Gecikme Günü']>0));addJsonSheet(wb,'Cevap_Bekleyenler',rows.filter(r=>['Gönderildi','Cevap bekleniyor'].includes(r['Danışma Durumu'])));addJsonSheet(wb,'Cevap_Alinanlar',rows.filter(r=>r['Gelen Cevap / Görüş']));addJsonSheet(wb,'Tamamlanan_Danismalar',rows.filter(r=>r['Danışma Durumu']==='Tamamlandı'));downloadReportWorkbook(wb,'Ziyaret_Danisma_Yonetimi.xlsx');}
     function buildVisitConsultationPdfDefinition(items){const content=[{text:'Ziyaret Yönetimi - Danışma',style:'header'},{text:`Rapor tarihi: ${formatLongTurkishDate(new Date())} | Danışma kaydı: ${items.length} | Cevabı geciken: ${items.filter(i=>i.timing==='overdue').length}`,style:'subheader'}];items.forEach((i,idx)=>{content.push({text:`${idx+1}. ${i.visitName} — ${i.source.targetLabel||'Ziyaret geneli'}`,style:'visitConsultPdfTitle',pageBreak:idx>0&&idx%8===0?'before':undefined},{table:{widths:[125,'*'],body:[['PQ / Step',`${i.source.pq||'-'} / ${i.source.step||'-'}`],['Danışma durumu',VISIT_CONSULT_STATUSES[i.status]||i.status],['Danışılacak makam',i.authority||'-'],['Konu ve soru',`${i.topic||'-'}\n${i.question||''}`],['Yöntem / talep',`${VISIT_CONSULT_METHODS[i.method]||'-'} | ${formatVisitDate(i.requestDate)} | ${i.referenceNo||'-'}`],['Cevap beklenen tarih',`${formatVisitDate(i.expectedResponseDate)} — ${visitConsultTimingLabel(i)}`],['Gelen cevap',`${formatVisitDate(i.responseDate)}\n${i.responseText||'-'}`],['Karar ve CAP etkisi',`${i.decision||'-'}\n${VISIT_CONSULT_CAP_IMPACTS[i.capImpact]||'-'}`],['Sorumlu / sonraki işlem',`${i.responsible||'-'} | ${formatVisitDate(i.nextActionDate)}`],['Bağlı takip',i.linkedFollowUpId||'-'],['Kapanış tarihi',formatVisitDate(i.closureDate)]].map(r=>[{text:r[0],bold:true,fillColor:'#f1f5f9'},fullTextForPdf(r[1])])},layout:'lightHorizontalLines',margin:[0,0,0,9]});});return createStandardPdfDefinition(content,{pageOrientation:'portrait',pageSize:'A4',styles:{visitConsultPdfTitle:{fontSize:9,bold:true,color:'#1d4ed8',margin:[0,7,0,3]}},defaultStyle:{font:'Roboto',fontSize:8}});}
@@ -6397,12 +6545,11 @@ const I18N = {
 
     function visitReportUnique(values){return Array.from(new Set((values||[]).map(v=>String(v||'').trim()).filter(Boolean)));}
     function getVisitReportSelectedVisits(){
-        const visitId=(document.getElementById('visitReportVisitFilter')||{}).value||'all';
         const area=(document.getElementById('visitReportAreaFilter')||{}).value||'all';
         const status=(document.getElementById('visitReportStatusFilter')||{}).value||'all';
         const q=((document.getElementById('visitReportSearch')||{}).value||'').trim().toLocaleLowerCase('tr');
         return getInternalWorkflowVisitRecords().filter(v=>{
-            if(visitId!=='all'&&v.id!==visitId)return false;
+            if(!inSelectedVisitWorkflow(v.id))return false;
             if(area!=='all'&&!visitArrayValue(v.areas).includes(area))return false;
             if(status!=='all'&&v.status!==status)return false;
             if(q){
@@ -6436,8 +6583,6 @@ const I18N = {
     }
     function populateVisitReportControls(){
         const visits=getInternalWorkflowVisitRecords();
-        const visitSel=document.getElementById('visitReportVisitFilter');
-        if(visitSel){const cur=visitSel.value||'all';visitSel.innerHTML='<option value="all">Tüm ziyaretler</option>'+visits.map(v=>`<option value="${escapeHtml(v.id)}">${escapeHtml(v.visitName||'Adsız ziyaret')}</option>`).join('');visitSel.value=Array.from(visitSel.options).some(o=>o.value===cur)?cur:'all';}
         const typeSel=document.getElementById('visitReportType');
         if(typeSel){typeSel.innerHTML=Object.entries(VISIT_REPORT_TYPES).map(([k,v])=>`<option value="${k}">${escapeHtml(v.label)}</option>`).join('');typeSel.value=activeVisitReportType;}
         const areaSel=document.getElementById('visitReportAreaFilter');
@@ -6452,7 +6597,7 @@ const I18N = {
         const ctx=document.getElementById('visitReportTemplateContext');if(ctx)ctx.textContent=VISIT_REPORT_TYPES[activeVisitReportType]?.label||'-';
     }
     function setVisitReportType(type){if(!VISIT_REPORT_TYPES[type])return;activeVisitReportType=type;const s=document.getElementById('visitReportType');if(s)s.value=type;renderVisitReportTemplates();renderVisitReportsPreview();}
-    function clearVisitReportFilters(){['visitReportVisitFilter','visitReportAreaFilter','visitReportStatusFilter'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='all';});const q=document.getElementById('visitReportSearch');if(q)q.value='';renderVisitReportsPreview();}
+    function clearVisitReportFilters(){['visitReportAreaFilter','visitReportStatusFilter'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='all';});const q=document.getElementById('visitReportSearch');if(q)q.value='';renderVisitReportsPreview();}
     function renderVisitReportsModule(){populateVisitReportControls();renderVisitReportsPreview();}
     function visitReportItemHtml(title,meta,text,cls=''){return `<div class="visit-report-preview-item ${cls}"><b>${escapeHtml(title||'-')}</b>${meta?`<div class="meta">${escapeHtml(meta)}</div>`:''}${text?`<div style="margin-top:4px;white-space:pre-wrap">${escapeHtml(shortenVisitText(text,420))}</div>`:''}</div>`;}
     function visitReportSectionHtml(title,body){return `<section class="visit-report-preview-section"><h5>${escapeHtml(title)}</h5><div class="visit-report-preview-body">${body||'<div class="visit-report-empty">Kayıt bulunamadı.</div>'}</div></section>`;}
@@ -6641,11 +6786,30 @@ const I18N = {
         const evidenceCombined=[...m.criticalRecords.map(r=>({...r,_kind:'critical'})),...m.evidenceIssues.filter(r=>!m.criticalRecords.some(c=>c.id===r.id&&c.visitId===r.visitId)).map(r=>({...r,_kind:'evidence'}))];renderVisitMgmtList('visitMgmtEvidenceList',evidenceCombined,r=>`<div class="visit-mgmt-list-item ${r._kind==='critical'?'danger':'warn'}" onclick="openVisitManagementWorkspace('${r.visitId}','${encodeURIComponent(r.targetType||'visit')}','${encodeURIComponent(r.targetKey||'')}')"><b>${escapeHtml(r.visitName)} — ${escapeHtml(r.targetLabel||r.pq||'Ziyaret geneli')}</b><div>${escapeHtml(r.noteText||r.assessment||'-')}</div><div class="meta">${escapeHtml(VISIT_FIELD_PRIORITIES[r.priority]||r.priority||'-')} | ${escapeHtml(VISIT_EVIDENCE_STATUSES[r.evidenceStatus]||r.evidenceStatus||'-')}</div></div>`,'Kritik veya kanıt sorunu bulunan açık kayıt yok.');
         renderVisitManagementScoreTable('visitMgmtAreaTable',m.areaStats,false);renderVisitManagementScoreTable('visitMgmtUnitTable',m.unitStats,true);window.currentVisitManagementModel=m;
     }
-    function openVisitManagementEvent(id){const e=visitManagementEventIndex[id];if(!e)return;if(e.type==='visit')return openVisitManagementVisit(e.visitId);if(e.type==='followup')return openVisitManagementFollowUp(encodeURIComponent(e.key));if(e.type==='consultation')return openVisitManagementConsultation(encodeURIComponent(e.key));if(e.type==='cap'){switchTab('visit-scope');const sel=document.getElementById('visitScopeVisitSelect');if(sel)sel.value=e.visitId;loadVisitScopeSelection(e.visitId,true);}}
-    function openVisitManagementVisit(id){switchTab('visits');setTimeout(()=>viewVisitDetail(id),50);}
-    function openVisitManagementFollowUp(encodedKey){switchTab('visit-followup');setTimeout(()=>selectVisitFollowUp(encodedKey),50);}
-    function openVisitManagementConsultation(encodedKey){switchTab('visit-consultation');setTimeout(()=>selectVisitConsultationItem(encodedKey),50);}
-    function openVisitManagementWorkspace(visitId,targetType,targetKey){switchTab('visit-workspace');setTimeout(()=>{const sel=document.getElementById('visitWorkspaceVisitSelect');if(sel)sel.value=visitId;loadVisitWorkspaceSelection(visitId,true);const type=decodeURIComponent(targetType||'visit'),key=decodeURIComponent(targetKey||'');if(type&&key)selectVisitWorkspaceTarget(type,encodeURIComponent(key));},50);}
+    function openVisitManagementEvent(id) {
+        const event = visitManagementEventIndex[id];
+        if (!event) return;
+        if (event.type === 'visit') return openVisitManagementVisit(event.visitId);
+        if (event.type === 'followup') return openVisitManagementFollowUp(encodeURIComponent(event.key));
+        if (event.type === 'consultation') return openVisitManagementConsultation(encodeURIComponent(event.key));
+        if (event.type === 'cap') return openVisitScopeForVisit(event.visitId);
+    }
+    function openVisitManagementVisit(id) {
+        if (chooseVisitWorkflow(id,'visits')) viewVisitDetail(id);
+    }
+    function openVisitManagementFollowUp(encodedKey) {
+        const item = getAllVisitFollowUpItems().find(row => row.key === decodeURIComponent(encodedKey||''));
+        if (item && chooseVisitWorkflow(item.visitId,'visit-followup')) selectVisitFollowUp(encodedKey);
+    }
+    function openVisitManagementConsultation(encodedKey) {
+        const item = getAllVisitConsultationItems().find(row => row.key === decodeURIComponent(encodedKey||''));
+        if (item && chooseVisitWorkflow(item.visitId,'visit-consultation')) selectVisitConsultationItem(encodedKey);
+    }
+    function openVisitManagementWorkspace(visitId,targetType,targetKey) {
+        if (!chooseVisitWorkflow(visitId,'visit-workspace')) return;
+        const type = decodeURIComponent(targetType||'visit');
+        if (targetKey) selectVisitWorkspaceTarget(type,targetKey);
+    }
     function buildVisitManagementKpiRows(m){return [{'Gösterge':'Ziyaret','Değer':m.visits.length},{'Gösterge':'Tamamlanan ziyaret','Değer':m.completedVisits.length},{'Gösterge':'Geciken ziyaret','Değer':m.overdueVisits.length},{'Gösterge':'30 gün içinde ziyaret','Değer':m.upcomingVisits.length},{'Gösterge':'Açık takip','Değer':m.openFollowups.length},{'Gösterge':'Geciken takip','Değer':m.overdueFollowups.length},{'Gösterge':'Açık danışma','Değer':m.openConsultations.length},{'Gösterge':'Geciken danışma','Değer':m.overdueConsultations.length},{'Gösterge':'Kanıt sorunu','Değer':m.evidenceIssues.length},{'Gösterge':'Kritik açık kayıt','Değer':m.criticalRecords.length},{'Gösterge':'Ziyaret tamamlanma oranı','Değer':`${m.completionPct}%`}];}
     function buildVisitManagementCalendarRows(m){return m.events.map(e=>({'Tarih':e.date,'Olay Türü':VISIT_MGMT_EVENT_LABELS[e.type]||e.type,'Başlık':e.title,'Ziyaret':(getVisitRecords().find(v=>v.id===e.visitId)||{}).visitName||'','PQ':e.pq||'','Step':e.step||'','Açıklama':fullTextForExcel(e.detail||'')}));}
     function exportVisitManagementExcel(){const m=buildVisitManagementModel();if(!m.visits.length)return alert('Dışa aktarılacak ziyaret verisi bulunamadı.');const wb=createReportWorkbook({title:'Ziyaret Yönetim Paneli ve Takvim',subject:'USOAP CMA ziyaret KPI, takvim ve yönetim özeti'});addJsonSheet(wb,'Yonetim_Ozeti',buildVisitManagementKpiRows(m));addJsonSheet(wb,'Takvim_Olaylari',buildVisitManagementCalendarRows(m));addJsonSheet(wb,'Alan_Karnesi',m.areaStats.map(r=>({'Alan':r.name,'Ziyaret':r.visits,'Tamamlanan':r.completed,'Açık Takip':r.openFollow,'Geciken Takip':r.overdue,'Açık Danışma':r.openConsult,'Kanıt Sorunu':r.evidence})));addJsonSheet(wb,'Birim_Karnesi',m.unitStats.map(r=>({'Birim':r.name,'Ziyaret':r.visits,'Tamamlanan':r.completed,'Açık Takip':r.openFollow,'Geciken Takip':r.overdue,'Açık Danışma':r.openConsult,'Kanıt Sorunu':r.evidence})));addJsonSheet(wb,'Geciken_Takipler',buildVisitFollowUpExportRows(m.overdueFollowups));addJsonSheet(wb,'Geciken_Danismalar',buildVisitConsultationExportRows(m.overdueConsultations));addJsonSheet(wb,'Yaklasan_Ziyaretler',buildVisitExportRows(m.upcomingVisits));addJsonSheet(wb,'Kanit_Sorunlari',buildVisitWorkspaceExportRows({records:m.evidenceIssues}));downloadReportWorkbook(wb,'Ziyaret_Yonetim_Paneli_Takvim.xlsx');}
@@ -6690,7 +6854,19 @@ const I18N = {
     function visitAnalysisPqChanged(){populateVisitAnalysisSteps();populateVisitAnalysisVisits();renderVisitAnalysisHistory();}
     function clearVisitAnalysisHistoryFilters(){const a=document.getElementById('visitAnalysisArea'),p=document.getElementById('visitAnalysisPQ'),s=document.getElementById('visitAnalysisStep'),v=document.getElementById('visitAnalysisVisit'),t=document.getElementById('visitAnalysisEventType');if(a)a.value='all';if(p)p.value='';if(s)s.value='all';if(v)v.value='all';if(t)t.value='all';populateVisitAnalysisPqs();populateVisitAnalysisVisits();renderVisitAnalysisHistory();}
     function renderVisitAnalysisHistory(){const timeline=document.getElementById('visitAnalysisTimeline');if(!timeline)return;const pq=(document.getElementById('visitAnalysisPQ')||{}).value||'',step=(document.getElementById('visitAnalysisStep')||{}).value||'all';if(!pq){timeline.innerHTML='<div class="visit-analysis-empty">Bir PQ seçiniz.</div>';['visitAnalysisHistoryVisits','visitAnalysisHistoryEvents','visitAnalysisHistoryFindings','visitAnalysisHistoryOpenFollow','visitAnalysisHistoryConsult','visitAnalysisHistoryEvidence'].forEach(id=>{const e=document.getElementById(id);if(e)e.textContent='0';});return;}const events=buildVisitAnalysisTimeline(),visits=new Set(events.map(e=>e.visitId)),field=events.filter(e=>e.type==='fieldwork').map(e=>e.source).filter(Boolean),openFollow=events.filter(e=>e.type==='followup'&&!['completed','cancelled'].includes(e.status)).length,consult=events.filter(e=>e.type==='consultation').length,findings=field.filter(r=>['internal_finding','nonconformity_risk'].includes(r.noteType)).length,evidence=field.filter(r=>r.evidenceStatus==='sufficient').length;const set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=String(v);};set('visitAnalysisHistoryVisits',visits.size);set('visitAnalysisHistoryEvents',events.length);set('visitAnalysisHistoryFindings',findings);set('visitAnalysisHistoryOpenFollow',openFollow);set('visitAnalysisHistoryConsult',consult);set('visitAnalysisHistoryEvidence',evidence);const title=document.getElementById('visitAnalysisTimelineTitle'),count=document.getElementById('visitAnalysisTimelineCount');if(title)title.textContent=step==='all'?`PQ ${pq} Zaman Çizelgesi`:`PQ ${pq} / Step ${step} Zaman Çizelgesi`;if(count)count.textContent=`${events.length} kayıt`;timeline.innerHTML=events.length?events.map(e=>`<article class="visit-analysis-event ${escapeHtml(e.type)}"><div class="visit-analysis-event-head"><div><div class="visit-analysis-event-title">${escapeHtml(e.title)}</div><div class="visit-analysis-event-meta">${escapeHtml(e.visitName)} · ${escapeHtml(VISIT_ANALYSIS_EVENT_LABELS[e.type]||e.type)}${e.actor?` · ${escapeHtml(e.actor)}`:''}</div></div><div class="visit-analysis-event-date">${escapeHtml(formatVisitDate(e.date))}</div></div><div class="visit-analysis-event-detail">${escapeHtml(e.detail||'-')}</div><div class="visit-analysis-event-meta"><span class="visit-analysis-navlink" onclick="openVisitAnalysisSource('${escapeHtml(e.type)}','${escapeHtml(e.visitId)}','${encodeURIComponent(e.pq||'')}','${encodeURIComponent(e.step||'')}')">Kaynak kaydı aç</span></div></article>`).join(''):'<div class="visit-analysis-empty">Seçilen PQ/Step için ziyaret kaydı bulunamadı.</div>';}
-    function openVisitAnalysisSource(type,visitId,pqEnc,stepEnc){const pq=decodeURIComponent(pqEnc||''),step=decodeURIComponent(stepEnc||'');if(type==='scope'||type==='preparation'){switchTab('visit-scope');setTimeout(()=>{const s=document.getElementById('visitScopeVisitSelect');if(s)s.value=visitId;loadVisitScopeSelection(visitId,true);},50);return;}if(type==='fieldwork'||type==='followup'||type==='consultation'){switchTab('visit-workspace');setTimeout(()=>{const s=document.getElementById('visitWorkspaceVisitSelect');if(s)s.value=visitId;loadVisitWorkspaceSelection(visitId,true);if(pq){const visit=icaoVisits[visitId]?{id:visitId,...icaoVisits[visitId]}:null;const target=visit?getVisitWorkspaceTargets(visit).find(t=>t.type===(step?'step':'pq')&&String(t.pq||'')===String(pq)&&(!step||String(t.step||'')===String(step))):null;if(target)selectVisitWorkspaceTarget(target.type,encodeURIComponent(target.key));}},50);return;}if(type==='audit'){switchTab('visit-audit');setTimeout(()=>{const s=document.getElementById('visitAuditVisitFilter');if(s)s.value=visitId;renderVisitAuditTrail();},50);}}
+    function openVisitAnalysisSource(type,visitId,pqEnc,stepEnc) {
+        const pq = decodeURIComponent(pqEnc||''), step = decodeURIComponent(stepEnc||'');
+        if (type === 'scope' || type === 'preparation') return openVisitScopeForVisit(visitId);
+        if (['fieldwork','followup','consultation'].includes(type)) {
+            if (!chooseVisitWorkflow(visitId,'visit-workspace') || !pq) return;
+            const target = getVisitWorkspaceTargets(getVisitWorkspaceVisit()).find(t => t.type === (step?'step':'pq') && t.pq === pq && (!step || String(t.step||'') === step));
+            if (target) selectVisitWorkspaceTarget(target.type,encodeURIComponent(target.key));
+        }
+        if (type === 'audit' && switchTab('visit-audit')) {
+            document.getElementById('visitAuditVisitFilter').value = visitId;
+            renderVisitAuditTrail();
+        }
+    }
 
     function getVisitComparisonCandidates(){const area=(document.getElementById('visitCompareArea')||{}).value||'all',unit=(document.getElementById('visitCompareUnit')||{}).value||'all';return getInternalWorkflowVisitRecords().filter(v=>(area==='all'||visitArrayValue(v.areas).includes(area))&&(unit==='all'||getVisitUnits(v).includes(unit))).sort((a,b)=>visitAnalysisTimestamp(visitAnalysisVisitDate(b))-visitAnalysisTimestamp(visitAnalysisVisitDate(a)));}
     function populateVisitComparisonSelectors(){const visits=getVisitComparisonCandidates(),a=document.getElementById('visitCompareA'),b=document.getElementById('visitCompareB');if(!a||!b)return;const av=a.value,bv=b.value,opts='<option value="">Ziyaret seçiniz...</option>'+visits.map(v=>`<option value="${escapeHtml(v.id)}">${escapeHtml(v.visitName||'Adsız ziyaret')} — ${escapeHtml(formatVisitDate(visitAnalysisVisitDate(v)))}</option>`).join('');a.innerHTML=opts;b.innerHTML=opts;if(visits.some(v=>v.id===av))a.value=av;if(visits.some(v=>v.id===bv))b.value=bv;renderVisitComparison();}
@@ -6890,7 +7066,8 @@ const I18N = {
             else if(typeof window.renderReportingCenter==='function') window.renderReportingCenter();
             else updateReportPreview();
         }
-        if(document.getElementById('tab-visits') && document.getElementById('tab-visits').classList.contains('active')) renderVisitModule();
+        const activeTab = document.querySelector('.tab-content.active')?.id;
+        if (['tab-visits','tab-visit-scope','tab-visit-workspace'].includes(activeTab)) renderActiveVisitScreen(activeTab.slice(4));
     }
 
     window.togglePQ = function(id) { let dRow = document.getElementById('detail-'+id); let hRow = document.getElementById('head-'+id); if(dRow.classList.contains('active')) { dRow.classList.remove('active'); hRow.classList.remove('active'); } else { dRow.classList.add('active'); hRow.classList.add('active'); } };
@@ -8367,8 +8544,8 @@ const I18N = {
         const visit=getLatestDashboardIcaoVisitSummary();
         const result={release:APP_RELEASE.label,verificationTypeSample:null,officialVisit:visit?{name:visit.visit.visitName||visit.visit.icaoVisitType,scope:visit.scopeCount,satisfactory:visit.satisfactory,notSatisfactory:visit.notSatisfactory,followUp:visit.followUp,notEvaluated:visit.notEvaluated,draftEi:visit.impact?visit.impact.newPct:null,newSat:visit.impact?visit.impact.newSat:null,total:visit.impact?visit.impact.total:null}:null,pendingNoticeUsesVisit:!!visit};
         try{const first=Object.keys(pqMasterData||{})[0];if(first)result.verificationTypeSample={pq:first,type:getCommonVerificationType(first)};}catch(_){}
-        result.passed=APP_RELEASE.label.includes('RC1.4.25')&&(!visit||visit.scopeCount>=visit.satisfactory);
-        console.log('RC1.4.25 dashboard öz denetimi:',result);return result;
+        result.passed=APP_RELEASE.label.includes('RC1.4.26')&&(!visit||visit.scopeCount>=visit.satisfactory);
+        console.log('RC1.4.26 dashboard öz denetimi:',result);return result;
     };
 
     window.runSimulator = function() {

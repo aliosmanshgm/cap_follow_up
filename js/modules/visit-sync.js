@@ -130,7 +130,7 @@
     window.renderVisitWorkspaceSourceSyncStatus=function(visit){const el=document.getElementById('visitWorkspaceSourceSyncPanel');if(!el)return;if(!visit){el.style.display='none';return;}const a=buildVisitScopeSourceSyncAnalysis(visit);el.style.display='block';const changed=a.changedPqs.length+a.changedSteps.length,removed=a.removedPqs.length+a.removedSteps.length;el.className=`visit-source-sync-panel ${removed?'danger':changed||a.newSteps.length?'warn':'ok'}`;el.innerHTML=visitSyncAnalysisHtml(a,true);};
 
     window.syncVisitScopeWithCurrentSource=async function(visitId){
-        const id=visitId||activeVisitScopeId||((document.getElementById('visitScopeVisitSelect')||{}).value||'');const raw=id&&icaoVisits[id];if(!raw)return alert('Önce bir ziyaret seçiniz.');if(!rawData.length)return alert('Güncel Word/CAP verisi bulunamadı. Önce güncel Word belgesini yükleyiniz.');if(!firebase.auth().currentUser)return alert('Senkronizasyon için yetkili giriş gereklidir.');
+        const id=visitId||activeVisitScopeId;const raw=id&&icaoVisits[id];if(!raw||raw.isDeleted)return alert('Önce bir ziyaret seçiniz.');if(!rawData.length)return alert('Güncel Word/CAP verisi bulunamadı. Önce güncel Word belgesini yükleyiniz.');if(!firebase.auth().currentUser)return alert('Senkronizasyon için yetkili giriş gereklidir.');
         const visit={id,...raw},analysis=buildVisitScopeSourceSyncAnalysis(visit),changed=analysis.changedPqs.length+analysis.changedSteps.length,removed=analysis.removedPqs.length+analysis.removedSteps.length;
         if(!getVisitScopeStoredPqs(visit).length&&!getVisitScopeStoredSteps(visit).length)return alert('Bu ziyaret için kaydedilmiş PQ/CAP kapsamı bulunmuyor. Önce kapsam oluşturunuz.');
         if((changed||removed||analysis.newSteps.length)&&!confirm(`Güncel kaynakla senkronizasyon özeti:\n${changed} değişen kayıt\n${removed} güncel kaynakta bulunamayan kayıt\n${analysis.newSteps.length} kapsamda olmayan yeni adım\n\nMevcut notlar, takipler ve danışmalar korunacaktır. Devam edilsin mi?`))return;
@@ -148,15 +148,10 @@
         catch(e){console.error(e);alert('Güncel kaynak senkronizasyonu başarısız: '+(e.message||e));}
         finally{hideLoading();if(btn){btn.disabled=false;btn.textContent='🔁 Güncel Kaynakla Senkronize Et';}}
     };
-    window.syncActiveVisitWorkspaceSource=function(){const id=activeVisitWorkspaceId||((document.getElementById('visitWorkspaceVisitSelect')||{}).value||'');return syncVisitScopeWithCurrentSource(id);};
-
-    const originalLoadScope=window.loadVisitScopeSelection;
-    window.loadVisitScopeSelection=function(id,silent){const result=originalLoadScope.call(this,id,silent);const visit=getVisitScopeRecord();visitScopeSelectedSteps=new Set(getVisitScopeStoredSteps(visit).map(x=>visitScopeStableStepKey(x)).filter(Boolean));renderVisitScopeCandidates();renderVisitPreparationPanel();renderVisitScopeSourceSyncStatus(visit);return result;};
-    const originalRenderScopeCandidates=window.renderVisitScopeCandidates;
-    window.renderVisitScopeCandidates=function(){const r=originalRenderScopeCandidates.apply(this,arguments);renderVisitScopeSourceSyncStatus(getVisitScopeRecord());return r;};
+    window.syncActiveVisitWorkspaceSource=function(){const id=activeVisitWorkspaceId;return syncVisitScopeWithCurrentSource(id);};
 
     window.buildVisitScopeSnapshots=function(){
-        const visit=getVisitScopeRecord(),candidates=buildVisitScopeCandidates(),now=new Date().toISOString(),index=visitCurrentIndex(visit),oldPqMap=new Map(getVisitScopeStoredPqs(visit).map(x=>[String(x.pq||''),x])),oldStepMap=new Map(getVisitScopeStoredSteps(visit).map(x=>[visitScopeStableStepKey(x),x]));
+        const visit=getVisitScopeRecord(),now=new Date().toISOString(),index=visitCurrentIndex(visit),oldPqMap=new Map(getVisitScopeStoredPqs(visit).map(x=>[String(x.pq||''),x])),oldStepMap=new Map(getVisitScopeStoredSteps(visit).map(x=>[visitScopeStableStepKey(x),x]));
         const pqs=[];visitScopeSelectedPqs.forEach(pq=>{const cur=index.pqMap.get(String(pq)),old=oldPqMap.get(String(pq));if(old?.catalogPqRef){pqs.push(old);return;}if(cur){const snap=currentPqSnapshot(cur,now);pqs.push(old?mergeVisitSourceSnapshot(old,snap,VISIT_SYNC_PQ_FIELDS,now):snap);}else if(old)pqs.push({...old,sourceState:'removed',lastSyncedAt:now});});
         const steps=[];visitScopeSelectedSteps.forEach(key=>{const old=oldStepMap.get(key),list=index.stepMap.get(key)||[],found=old?findCurrentVisitStep(old,index):(list[0]||null);if(found){const snap=currentStepSnapshot(found.candidate,found.action,now);steps.push(old?mergeVisitSourceSnapshot(old,snap,VISIT_SYNC_STEP_FIELDS,now):snap);}else if(old)steps.push({...old,key,stableKey:key,sourceState:'removed',lastSyncedAt:now});});
         return {pqs,steps};
@@ -183,11 +178,6 @@
         const sourceEl=document.getElementById('visitWorkspaceCurrentSourceContext');if(sourceEl){const h=sourceContextHtml(activeVisitWorkspaceTarget);sourceEl.style.display=h?'block':'none';sourceEl.className=`visit-current-source-context ${((activeVisitWorkspaceTarget||{}).snapshot||{}).sourceState||'current'}`;sourceEl.innerHTML=h;}
         const prepEl=document.getElementById('visitWorkspacePrepContext');if(!prepEl)return;const visit=getVisitWorkspaceVisit(),t=activeVisitWorkspaceTarget||{};const prep=getVisitPreparationRecords(visit).filter(r=>{if(t.type==='visit')return r.targetType==='visit';if(t.type==='pq')return r.targetType==='pq'&&String(r.pq||'')===String(t.pq||'');return r.targetType==='step'&&((String(r.pq||'')===String(t.pq||'')&&String(r.step||'')===String(t.step||''))||String(r.stepKey||r.targetKey||'')===String(t.key||''));});if(!prep.length){prepEl.style.display='none';prepEl.textContent='';return;}prepEl.style.display='block';prepEl.textContent='Hazırlık kaydı:\n'+prep.map((r,i)=>`${i+1}. ${(r.questions||r.evidenceRequests||r.verificationPoints||r.notes||'').trim()}`).join('\n');
     };
-    const originalLoadWorkspace=window.loadVisitWorkspaceSelection;
-    window.loadVisitWorkspaceSelection=function(id,silent){const r=originalLoadWorkspace.call(this,id,silent);renderVisitWorkspaceSourceSyncStatus(getVisitWorkspaceVisit());return r;};
-    const originalRenderWorkspace=window.renderVisitWorkspaceModule;
-    window.renderVisitWorkspaceModule=function(){const r=originalRenderWorkspace.apply(this,arguments);renderVisitWorkspaceSourceSyncStatus(getVisitWorkspaceVisit());return r;};
-
     window.editVisitWorkspaceRecord=function(id){const visit=getVisitWorkspaceVisit(),rec=getVisitFieldworkRecords(visit,true).find(r=>r.id===id);if(!rec)return alert('Kayıt bulunamadı.');const target=getVisitWorkspaceTargets(visit).find(t=>t.type===rec.targetType&&(t.key===rec.targetKey||(rec.targetType==='step'&&String(t.pq||'')===String(rec.pq||'')&&String(t.step||'')===String(rec.step||''))));if(target)activeVisitWorkspaceTarget=target;const el=document.getElementById('visitWorkspaceRecordId');if(el)el.value=id;setVisitWorkspaceFormData(rec);renderVisitWorkspaceTargets();renderVisitWorkspaceSelectedTarget();document.getElementById('visitWorkspaceForm').scrollIntoView({behavior:'smooth',block:'start'});};
 
     const originalPrepOptions=window.renderVisitPreparationTargetOptions;

@@ -1,6 +1,6 @@
 {
-  "release": "1.0.0-rc1.4.25",
-  "generatedAt": "2026-11-27T13:39:27.635Z",
+  "release": "1.0.0-rc1.4.26",
+  "generatedAt": "2026-11-27T20:24:35.095Z",
   "passed": true,
   "counts": {
     "passes": 51,
@@ -12,7 +12,7 @@
   "passes": [
     {
       "name": "HTML duplicate IDs",
-      "detail": "979/979 benzersiz"
+      "detail": "973/973 benzersiz"
     },
     {
       "name": "Yerel asset referansları",
@@ -20,7 +20,7 @@
     },
     {
       "name": "RC cache etiketi",
-      "detail": "27 yerel asset 20261127-v1.0-rc1.4.25"
+      "detail": "27 yerel asset 20261127-v1.0-rc1.4.26"
     },
     {
       "name": "JavaScript syntax",
@@ -28,7 +28,7 @@
     },
     {
       "name": "Inline handler fonksiyonları",
-      "detail": "520 handler"
+      "detail": "512 handler"
     },
     {
       "name": "Tab / Hub rotaları",
@@ -36,7 +36,7 @@
     },
     {
       "name": "Manifest / uygulama sürümü",
-      "detail": "1.0.0-rc1.4.25"
+      "detail": "1.0.0-rc1.4.26"
     },
     {
       "name": "Release channel",
@@ -204,7 +204,7 @@
     },
     {
       "name": "Boyut index.html",
-      "detail": "274 KB"
+      "detail": "273 KB"
     },
     {
       "name": "Boyut css/app.css",
@@ -212,7 +212,7 @@
     },
     {
       "name": "Boyut js/app.js",
-      "detail": "986 KB"
+      "detail": "987 KB"
     }
   ]
 }

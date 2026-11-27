@@ -281,7 +281,7 @@
         catch(err){console.error(err);alert('Validasyon hazırlığı kaydedilemedi: '+(err.message||err));}
     };
 
-    window.openValidationTargetVisit=function(id){switchTab('icao-visit-validation');setTimeout(()=>{if(typeof openIcaoOfficialVisitValidation==='function')openIcaoOfficialVisitValidation(id);else{const s=document.getElementById('icaoOfficialVisitSelect');if(s){s.value=id;renderIcaoOfficialVisitModule();}}},60);};
+    window.openValidationTargetVisit=id=>window.openIcaoOfficialVisitValidation(id);
     window.openValidationCandidatePq=function(pq){switchTab('list');setTimeout(()=>{try{window.togglePQ(String(pq||'').replace(/\./g,'-'));}catch(e){}},50);};
     window.createValidationTargetVisit=function(){switchTab('visits');setTimeout(()=>{if(typeof openVisitForm==='function'){openVisitForm();const t=document.getElementById('visitType');if(t){t.value='icao_official';if(typeof toggleVisitTypeFields==='function')toggleVisitTypeFields();}}},40);};
 

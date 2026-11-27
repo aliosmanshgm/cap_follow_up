@@ -2,11 +2,17 @@
 (function(){
     'use strict';
 
-    const VISIT_HUB_VERSION = '10.2-phase7-visit-hub-hotfix';
+    const VISIT_HUB_VERSION = '1.0-rc1.4.26';
     const VISIT_TABS = [
         'visits','visit-management','visit-scope','visit-workspace','visit-followup',
         'visit-consultation','visit-reports','icao-visit-validation','visit-analysis','visit-audit'
     ];
+
+    const WORKFLOW_PICKER_TABS = new Set([
+        'visits','visit-scope','visit-workspace','visit-followup',
+        'visit-consultation','visit-reports','icao-visit-validation'
+    ]);
+    const INTERNAL_WORKFLOW_TABS = new Set(['visit-workspace','visit-followup','visit-consultation','visit-reports']);
 
     const PHASES = {
         planning: {
@@ -78,30 +84,6 @@
         catch(_){ return []; }
     }
 
-    function visitSummary(){
-        const rows = visitRecords();
-        const now = new Date(); now.setHours(0,0,0,0);
-        const in30 = new Date(now); in30.setDate(in30.getDate()+30);
-        const countType = t => rows.filter(v => ((v && v.visitType) || 'internal') === t).length;
-        const upcoming = rows.filter(v => {
-            if(!v || !v.plannedStart) return false;
-            const d=new Date(v.plannedStart+'T00:00:00');
-            return !isNaN(d) && d>=now && d<=in30 && v.status!=='completed';
-        }).length;
-        return {
-            total:rows.length,
-            upcoming,
-            active:rows.filter(v => ['in_progress','evaluation'].includes(v.status)).length,
-            follow:rows.filter(v => v.status==='follow_up').length,
-            completed:rows.filter(v => v.status==='completed').length,
-            cap:countType('cap_followup'),
-            audit:countType('internal'),
-            validation:countType('validation_prep'),
-            icao:countType('icao_official'),
-            other:countType('other')
-        };
-    }
-
     function phaseButtons(activePhase){
         return Object.entries(PHASES).sort((a,b)=>a[1].order-b[1].order).map(([key,cfg]) =>
             `<button type="button" class="visit-hub-phase ${key===activePhase?'active':''}" onclick="openVisitHub('${key}')"><span class="visit-hub-phase-order">${cfg.order}</span><span class="visit-hub-phase-icon">${cfg.icon}</span><span>${esc(cfg.label)}</span></button>`
@@ -119,17 +101,40 @@
         }).join('');
     }
 
-    function summaryHtml(){
-        const s=visitSummary();
-        return `<div class="visit-hub-kpis">
-            <span><b>${s.total}</b> Toplam</span>
-            <span><b>${s.upcoming}</b> 30 günde planlı</span>
-            <span><b>${s.active}</b> Devam eden</span>
-            <span><b>${s.follow}</b> Takipte</span>
-            <span><b>${s.completed}</b> Tamamlanan</span>
-        </div>
-        <div class="visit-hub-type-strip" title="Ziyaret kayıtlarının tür dağılımı">
-            <span>CAP Takip <b>${s.cap}</b></span><span>İç Denetim <b>${s.audit}</b></span><span>Validasyon Hazırlığı <b>${s.validation}</b></span><span>ICAO <b>${s.icao}</b></span>${s.other?`<span>Diğer <b>${s.other}</b></span>`:''}
+    function visitContextHtml(activeTab) {
+        if (!WORKFLOW_PICKER_TABS.has(activeTab)) return '';
+        const officialResults = activeTab === 'icao-visit-validation';
+        if (officialResults && document.getElementById('icaoStateResultsPanel')?.hidden === false) return '';
+        const selected = getSelectedVisitWorkflowRecord();
+        const records = visitRecords().sort((a,b) =>
+            String(a.visitName||'').localeCompare(String(b.visitName||''),'tr') ||
+            String(a.plannedStart||'').localeCompare(String(b.plannedStart||''))
+        );
+        const makeGroup = (official,label) => {
+            const options = records.filter(v=>isIcaoOfficialVisit(v) === official).map(visit=>{
+                const name = visit.visitName || 'Adsız ziyaret';
+                const date = visit.plannedStart ? formatVisitDate(visit.plannedStart) : '';
+                const type = official ? ICAO_VISIT_TYPES[visit.icaoVisitType] || 'ICAO' : VISIT_TYPES[getVisitType(visit)] || VISIT_TYPES.internal;
+                const display = [name,type,date].filter(Boolean).join(' · ');
+                return `<option value="${esc(visit.id)}" ${selected?.id===visit.id?'selected':''}>${esc(display)}</option>`;
+            });
+            return options.length ? `<optgroup label="${label}">${options.join('')}</optgroup>` : '';
+        };
+        const requiresVisit = officialResults || activeTab==='visit-workspace' || activeTab==='visit-scope';
+        const prompt = requiresVisit ? 'Bir ziyaret seçin' : (INTERNAL_WORKFLOW_TABS.has(activeTab) ? 'Tüm iç ziyaretler' : 'Tüm ziyaretler');
+        let message = '';
+        if (selected && isIcaoOfficialVisit(selected) && INTERNAL_WORKFLOW_TABS.has(activeTab)) {
+            message = 'Bu aşama iç ziyaretler içindir. ICAO resmî sonuçlarını Sonuç &amp; Rapor aşamasından açabilirsiniz.';
+        } else if (selected && !isIcaoOfficialVisit(selected) && officialResults) {
+            message = 'Bu görünüm için bir ICAO resmî ziyareti seçin.';
+        }
+        return `<div class="visit-hub-context">
+            <label for="visitWorkflowSelect">Ziyaret</label>
+            <select id="visitWorkflowSelect" aria-describedby="visitWorkflowHint" onchange="chooseVisitWorkflow(this.value)">
+                <option value="">${prompt}</option>
+                ${makeGroup(false,'İç ziyaretler')}${makeGroup(true,'ICAO resmî ziyaretleri')}
+            </select>
+            <span id="visitWorkflowHint" role="status">${message}</span>
         </div>`;
     }
 
@@ -141,51 +146,46 @@
                 <div>
                     <div class="visit-hub-eyebrow">USOAP CMA · Operasyon</div>
                     <h2>🧭 Ziyaret Yönetimi</h2>
-                    <p>${esc(cfg.description)}</p>
                 </div>
                 <div class="visit-hub-title-actions">
-                    <button type="button" class="btn-outline" onclick="openVisitHub('planning')">🏠 Hub Başlangıcı</button>
                     <button type="button" onclick="openVisitForm()">➕ Yeni Ziyaret</button>
                 </div>
             </div>
-            ${summaryHtml()}
             <div class="visit-hub-process" role="navigation" aria-label="Ziyaret süreci">${phaseButtons(activePhase)}</div>
             <div class="visit-hub-subnav"><div><b>${cfg.icon} ${esc(cfg.label)}</b><small>${esc(cfg.description)}</small></div><div class="visit-hub-tools">${toolButtons(activeTab,activePhase)}</div></div>
+            ${visitContextHtml(activeTab)}
         </section>`;
     }
 
-    function ensureHeaders(){
-        VISIT_TABS.forEach(tabId => {
-            const tab=document.getElementById('tab-'+tabId);
-            if(!tab) return;
-            let holder=tab.querySelector(':scope > .visit-hub-header-holder');
-            if(!holder){
-                holder=document.createElement('div');
-                holder.className='visit-hub-header-holder';
-                tab.insertBefore(holder,tab.firstChild);
-            }
-            holder.innerHTML=headerHtml(tabId);
-        });
-    }
+    let headerHolder = null;
+    let lastHeaderHtml = '';
 
-    function updateVisibleHeader(activeTab){
-        const tab=document.getElementById('tab-'+activeTab);
-        if(!tab) return;
-        let holder=tab.querySelector(':scope > .visit-hub-header-holder');
-        if(!holder){ ensureHeaders(); holder=tab.querySelector(':scope > .visit-hub-header-holder'); }
-        if(holder) holder.innerHTML=headerHtml(activeTab);
+    function updateVisibleHeader(activeTab) {
+        const tab = document.getElementById('tab-'+activeTab);
+        if (!tab) return;
+        if (!headerHolder) {
+            headerHolder = document.createElement('div');
+            headerHolder.className = 'visit-hub-header-holder';
+        }
+        if (headerHolder.parentNode !== tab) tab.prepend(headerHolder);
+        const html = headerHtml(activeTab);
+        if (html === lastHeaderHtml) return;
+        const pickerFocused = document.activeElement?.id === 'visitWorkflowSelect';
+        headerHolder.innerHTML = html;
+        lastHeaderHtml = html;
+        if (pickerFocused) document.getElementById('visitWorkflowSelect')?.focus({preventScroll:true});
     }
 
     window.openVisitHub=function(phase='planning'){
+        const selected = getSelectedVisitWorkflowRecord();
+        if (phase === 'results' && selected && isIcaoOfficialVisit(selected)) return window.openVisitHubView('icao-visit-validation');
         const cfg=PHASES[phase] || PHASES.planning;
         return window.openVisitHubView(cfg.primary);
     };
 
     window.openVisitHubView=function(tabId){
         if(!VISIT_TABS.includes(tabId)) return false;
-        const ok=typeof switchTab==='function' ? switchTab(tabId) : false;
-        if(ok) window.syncVisitHubNavigation(tabId);
-        return ok;
+        return typeof switchTab==='function' && switchTab(tabId);
     };
 
     window.syncVisitHubNavigation=function(activeTab){
@@ -194,7 +194,6 @@
             if(hubBtn){ hubBtn.classList.remove('active'); hubBtn.style.color='var(--muted)'; }
             return;
         }
-        ensureHeaders();
         updateVisibleHeader(activeTab);
         if(hubBtn){
             hubBtn.classList.add('active');
@@ -220,7 +219,7 @@
             version:VISIT_HUB_VERSION,
             missingTabs,
             phaseTargets,
-            visitCount:visitSummary().total,
+            visitCount:visitRecords().length,
             visitTypes:Object.keys(VISIT_TYPES||{})
         };
         console.log('Ziyaret Yönetimi Hub öz denetimi:',result);
@@ -228,7 +227,6 @@
     };
 
     function init(){
-        ensureHeaders();
         const active=document.querySelector('.tab-content.active');
         if(active && active.id && active.id.startsWith('tab-')) window.syncVisitHubNavigation(active.id.slice(4));
     }

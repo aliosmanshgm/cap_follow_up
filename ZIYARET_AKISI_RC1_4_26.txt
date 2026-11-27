@@ -1,0 +1,14 @@
+CAP Follow Up RC1.4.26
+27 Kasım 2026
+
+Ziyaret Yönetimi
+
+• Planlama, Hazırlık, Saha Çalışması, Takip, Danışma ve Sonuç & Rapor aynı ziyaret seçimini kullanır. Aşama başlığındaki Ziyaret alanından kayıt seçin. Planlama satırındaki Kapsam, Saha ve ICAO Sonuçları bağlantıları tıklanan ziyareti doğrudan açar.
+• Planlama, Takip, Danışma ve iç ziyaret raporlarında açılır listeden tüm kayıtların görünümüne dönebilirsiniz. Takvim ile Geçmiş & Analiz ekranları kendi kapsam ve karşılaştırma seçimlerini kullanır.
+• Resmî ICAO ziyaretini seçip Sonuç & Rapor aşamasına geçtiğinizde o ziyaretin validasyon çalışması açılır. Kayıtlı Resmî Satisfactory PQ’lar görünümü en güncel resmî Full PQ Status kaydını gösterir.
+• Bir ziyaret kaydı güncellendiğinde açık ziyaret ekranı yeniden hazırlanır. Kaydedilmemiş kapsam ve hazırlık düzenlemeleri aynı oturumda ziyaret bazında tutulur. Saha notu ile ICAO metin taslakları önceki ziyaretin kendi tarayıcı taslağına kaydedilir.
+• Açık bir kapsam üzerinde düzenleme yaparken kaydedilmiş kapsam veya genel hazırlık başka bir oturumdan değişirse uygulama kaydetme sırasında yeni kaydı bildirir. Hazırlık kaydı güncellemesi, ziyaretin ayrı hazırlık notları listesini korur.
+
+Dağıtım
+
+ZIP’i açın ve cap_follow_up klasörünün içeriğini mevcut proje klasörüne kopyalayın. Uygulamayı Ctrl+F5 ile açıp RC1.4.26 rozetini kontrol edin. 280 otomatik test ve 51 statik kontrol geçti. Tarayıcı kontrolleri temsili Firebase verileriyle yapıldı. İç ziyaret PDF ve Excel çıktıları ile ICAO detay PDF ve Word çıktıları doğrulandı.

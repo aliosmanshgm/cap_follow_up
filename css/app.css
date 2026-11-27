@@ -992,3 +992,15 @@
 .assessment-area-detail { margin: 16px 0; padding-top: 14px; border-top: 1px solid var(--border); }
 .strategic-report-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 14px; margin-top: 16px; }
 .consolidated-fields [hidden], #reportCenterRoot[hidden], #icaoVisitResultsPanel[hidden], #icaoStateResultsPanel[hidden] { display: none !important; }
+
+.visit-hub-context {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin-top: 12px;
+}
+.visit-hub-context label { font-size: 12px; font-weight: 700; }
+.visit-hub-context select { width: min(100%, 460px); }
+.visit-hub-context [role="status"] { color: var(--muted); font-size: 12px; }
+.visit-hub-context [role="status"]:empty { display: none; }

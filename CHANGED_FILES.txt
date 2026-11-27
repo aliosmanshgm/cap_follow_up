@@ -1,12 +1,13 @@
-RC1.4.25 — RC1.4.24 sürümüne göre değişen dosyalar
+RC1.4.26 — RC1.4.25 sürümüne göre değişen dosyalar
 
 CHANGED_FILES.txt
-PQ_KAYNAK_MENU_BIRLESIMI_RC1_4_25.txt
 RC_STATIC_QA_REPORT.json
+ZIYARET_AKISI_RC1_4_26.txt
 app-manifest.json
 css/app.css
 index.html
 js/app.js
-js/modules/management-shell.js
-js/modules/pq-library.js
-tools/pq-performance-tests.mjs
+js/modules/validation-readiness.js
+js/modules/visit-hub.js
+js/modules/visit-sync.js
+tools/visit-workflow-tests.mjs
