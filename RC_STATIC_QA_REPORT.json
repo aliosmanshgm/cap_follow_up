@@ -1,6 +1,6 @@
 {
-  "release": "1.0.0-rc1.4.29",
-  "generatedAt": "2026-11-28T18:02:19.965Z",
+  "release": "1.0.0-rc1.4.30",
+  "generatedAt": "2026-11-28T18:21:18.225Z",
   "passed": true,
   "counts": {
     "passes": 51,
@@ -20,7 +20,7 @@
     },
     {
       "name": "RC cache etiketi",
-      "detail": "27 yerel asset 20261128-v1.0-rc1.4.29"
+      "detail": "27 yerel asset 20261128-v1.0-rc1.4.30"
     },
     {
       "name": "JavaScript syntax",
@@ -36,7 +36,7 @@
     },
     {
       "name": "Manifest / uygulama sürümü",
-      "detail": "1.0.0-rc1.4.29"
+      "detail": "1.0.0-rc1.4.30"
     },
     {
       "name": "Release channel",

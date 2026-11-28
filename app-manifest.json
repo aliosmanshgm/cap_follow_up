@@ -1,6 +1,6 @@
 {
   "app": "USOAP CMA CAP Takip",
-  "version": "1.0.0-rc1.4.29",
+  "version": "1.0.0-rc1.4.30",
   "baseline": "index_visit_hub_pq_version_database(2).html",
   "buildDate": "2026-11-28",
   "features": [
@@ -176,7 +176,10 @@
     "deduplicated-automated-integrity-tasks",
     "stable-notification-preferences-after-task-deduplication",
     "cap-source-drive-archive-recovery",
-    "reporting-package-visit-scope-source-selector"
+    "reporting-package-visit-scope-source-selector",
+    "session-scoped-drive-connection-and-document-cache",
+    "coalesced-drive-metadata-loading",
+    "interrupted-cap-import-session-guard"
   ],
   "architecture": {
     "index": "index.html",
@@ -213,6 +216,6 @@
     ]
   },
   "releaseChannel": "release-candidate",
-  "previousVersion": "1.0.0-rc1.4.28",
-  "cacheTag": "20261128-v1.0-rc1.4.29"
+  "previousVersion": "1.0.0-rc1.4.29",
+  "cacheTag": "20261128-v1.0-rc1.4.30"
 }

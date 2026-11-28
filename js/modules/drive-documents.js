@@ -37,6 +37,49 @@
     liveAttached:false
   };
 
+  let sessionUid=null,sessionEpoch=0,connectionEpoch=0,hubRevision=0;
+  let hubRequest=null,tokenRequest=null,connectRequest=null,liveRef=null,liveCallback=null;
+
+  function sessionError(){return Object.assign(new Error('Oturum veya Drive bağlantısı değişti. İşlemi yeniden başlatın.'),{code:'DRIVE_SESSION_CHANGED'});}
+  function sessionCurrent(op){return !!op?.uid&&op.uid===sessionUid&&op.uid===currentUser()?.uid&&op.epoch===sessionEpoch;}
+  function connectionCurrent(op){return sessionCurrent(op)&&op.connection===connectionEpoch;}
+  function assertSession(op){if(!sessionCurrent(op))throw sessionError();}
+  function assertConnection(op){if(!connectionCurrent(op))throw sessionError();}
+  function sessionContext(){
+    syncUser(currentUser());
+    if(!sessionUid)throw new Error('İşlem için yetkili giriş gerekiyor.');
+    return {uid:sessionUid,epoch:sessionEpoch};
+  }
+  function connectionContext(){return {...sessionContext(),connection:connectionEpoch};}
+  function clearConnection(){
+    connectionEpoch++;
+    if(tokenRequest)tokenRequest.reject(sessionError());
+    tokenRequest=null;connectRequest=null;
+    state.accessToken='';state.tokenExpiresAt=0;state.connected=false;state.accountLabel='';state.tokenClient=null;
+    state.folderCache.clear();
+  }
+  function applyHub(raw){
+    hubRevision++;
+    const settings=normalizeSettings(raw?.settings);
+    if(state.settings.rootFolderId!==settings.rootFolderId)state.folderCache.clear();
+    if(state.settings.clientId&&state.settings.clientId!==settings.clientId)clearConnection();
+    state.settings=settings;state.records={};
+    const records=raw?.records||{};
+    Object.keys(records).forEach(id=>state.records[id]=normalizeRecord(id,records[id]));
+    state.loaded=true;
+  }
+  function syncUser(user){
+    const uid=user?.uid||'';
+    if(uid===sessionUid){if(uid&&!state.liveAttached)attachLiveListener();return;}
+    sessionEpoch++;sessionUid=uid;hubRevision=0;
+    if(liveRef&&liveCallback)liveRef.off('value',liveCallback);
+    liveRef=null;liveCallback=null;state.liveAttached=false;
+    clearConnection();hubRequest=null;state.loading=false;state.loaded=false;
+    state.settings=normalizeSettings({});state.records={};
+    if(uid)attachLiveListener();
+    render();
+  }
+
   function nowIso(){return new Date().toISOString();}
   function currentUser(){try{return firebase.auth().currentUser||null;}catch(_){return null;}}
   function userLabel(){const u=currentUser();return u?(u.displayName||u.email||u.uid||''):'';}
@@ -48,7 +91,7 @@
   function firebaseSafe(v){return window.visitFirebaseSafeValue?window.visitFirebaseSafeValue(v):v;}
   function toast(msg,type='info'){if(typeof window.showAppRuntimeToast==='function')window.showAppRuntimeToast(msg,type);else console.log(msg);}
   function isConfigured(){return !!String(state.settings.clientId||'').trim();}
-  function tokenUsable(){return !!state.accessToken && Date.now()<state.tokenExpiresAt-60000;}
+  function tokenUsable(){return !!currentUser()&&currentUser().uid===sessionUid&&!!state.accessToken&&Date.now()<state.tokenExpiresAt-60000;}
 
   function normalizeSettings(raw){raw=raw&&typeof raw==='object'?raw:{};return{
     clientId:String(raw.clientId||''),
@@ -71,29 +114,34 @@
   };}
 
   async function loadHub(force=false){
-    if(state.loading)return state;
+    syncUser(currentUser());
+    if(!sessionUid||typeof db==='undefined'||!db)return state;
+    const op=sessionContext();
+    if(hubRequest&&sessionCurrent(hubRequest.op))return hubRequest.promise;
     if(state.loaded&&!force)return state;
-    if(typeof db==='undefined'||!db)return state;
-    state.loading=true;
-    try{
-      const snap=await db.ref(DB_ROOT).once('value');
-      const raw=snap.exists()?snap.val():{};
-      state.settings=normalizeSettings(raw&&raw.settings);
-      const recordsRaw=raw&&raw.records&&typeof raw.records==='object'?raw.records:{};
-      state.records={};Object.keys(recordsRaw).forEach(id=>state.records[id]=normalizeRecord(id,recordsRaw[id]));
-      state.loaded=true;
-    }catch(err){console.warn('Dokuman merkezi okunamadi:',err);toast('Dokuman merkezi Firebase uzerinden okunamadi.','error');}
-    finally{state.loading=false;}
-    return state;
+    const revision=hubRevision,request={op,promise:null};hubRequest=request;state.loading=true;
+    request.promise=(async()=>{
+      try{
+        const snap=await db.ref(DB_ROOT).once('value');
+        if(sessionCurrent(op)&&hubRevision===revision)applyHub(snap.exists()?snap.val():{});
+      }catch(err){
+        if(sessionCurrent(op)){console.warn('Dokuman merkezi okunamadi:',err);toast('Dokuman merkezi Firebase uzerinden okunamadi.','error');}
+      }finally{
+        if(hubRequest===request){hubRequest=null;state.loading=false;}
+      }
+      return state;
+    })();
+    return request.promise;
   }
 
   async function saveSettings(partial){
+    const op=sessionContext();
     if(typeof db==='undefined'||!db)throw new Error('Firebase Realtime Database baglantisi bulunamadi.');
-    if(!currentUser())throw new Error('Ayar kaydi icin yetkili kullanici girisi gerekir.');
-    state.settings=normalizeSettings({...state.settings,...partial,updatedAt:nowIso(),updatedBy:userLabel()});
-    await db.ref(SETTINGS_PATH).set(firebaseSafe(state.settings));
-    render();
-    return state.settings;
+    const settings=normalizeSettings({...state.settings,...partial,updatedAt:nowIso(),updatedBy:userLabel()});
+    await db.ref(SETTINGS_PATH).set(firebaseSafe(settings));assertSession(op);
+    if(state.settings.rootFolderId!==settings.rootFolderId)state.folderCache.clear();
+    if(state.settings.clientId!==settings.clientId)clearConnection();
+    state.settings=settings;render();return settings;
   }
 
   function loadGis(){
@@ -107,63 +155,88 @@
     return state.gisPromise;
   }
 
-  async function initTokenClient(){
+  async function initTokenClient(op,callback,errorCallback){
     if(!isConfigured())throw new Error('Once Google OAuth Web Client ID ayarini kaydedin.');
-    await loadGis();
+    await loadGis();assertConnection(op);
     state.tokenClient=google.accounts.oauth2.initTokenClient({
-      client_id:state.settings.clientId,
-      scope:DRIVE_SCOPE,
-      callback:()=>{}
+      client_id:state.settings.clientId,scope:DRIVE_SCOPE,callback,error_callback:errorCallback
     });
     return state.tokenClient;
   }
 
   function requestToken(promptMode='consent'){
-    return new Promise(async(resolve,reject)=>{
-      try{
-        const client=state.tokenClient||await initTokenClient();
-        client.callback=(resp)=>{
-          if(resp&&resp.error){state.connected=false;reject(new Error(resp.error_description||resp.error));return;}
-          state.accessToken=String(resp&&resp.access_token||'');
-          state.tokenExpiresAt=Date.now()+((Number(resp&&resp.expires_in)||3500)*1000);
-          state.connected=!!state.accessToken;
-          if(!state.connected){reject(new Error('Google Drive erisim tokeni alinamadi.'));return;}
-          resolve(state.accessToken);
-        };
-        client.requestAccessToken({prompt:promptMode});
-      }catch(err){reject(err);}
-    });
+    const op=connectionContext();
+    if(tokenRequest&&connectionCurrent(tokenRequest.op))return tokenRequest.promise;
+    let resolve,reject,finished=false;
+    const request={op,promise:new Promise((yes,no)=>{resolve=yes;reject=no;}),reject:error=>finish(error)};
+    tokenRequest=request;
+    const finish=(error,token)=>{
+      if(finished)return;finished=true;
+      if(tokenRequest===request)tokenRequest=null;
+      if(error)reject(error);else resolve(token);
+    };
+    const callback=resp=>{
+      if(finished)return;
+      if(!connectionCurrent(op))return finish(sessionError());
+      if(resp?.error){state.connected=false;return finish(new Error(resp.error_description||resp.error));}
+      state.accessToken=String(resp?.access_token||'');
+      state.tokenExpiresAt=Date.now()+((Number(resp?.expires_in)||3500)*1000);
+      state.connected=!!state.accessToken;
+      if(!state.connected)return finish(new Error('Google Drive erisim tokeni alinamadi.'));
+      finish(null,state.accessToken);
+    };
+    const errorCallback=()=>finish(connectionCurrent(op)?new Error('Google Drive bağlantı penceresi tamamlanamadı. Yeniden bağlanın.'):sessionError());
+    initTokenClient(op,callback,errorCallback).then(client=>{assertConnection(op);client.requestAccessToken({prompt:promptMode});}).catch(error=>finish(error));
+    return request.promise;
   }
 
   async function ensureToken(interactive=false){
+    sessionContext();
     if(tokenUsable())return state.accessToken;
     if(!interactive)throw Object.assign(new Error('Google Drive oturumu bagli degil.'),{code:'DRIVE_NOT_CONNECTED'});
     return requestToken(state.accessToken?'':'consent');
   }
 
   async function driveFetch(url,options={},interactive=false){
-    const token=await ensureToken(interactive);
+    const op=connectionContext();
+    const token=await ensureToken(interactive);assertConnection(op);
     const headers=new Headers(options.headers||{});headers.set('Authorization','Bearer '+token);
-    const res=await fetch(url,{...options,headers});
+    const res=await fetch(url,{...options,headers});assertConnection(op);
     if(res.status===401&&interactive){state.accessToken='';state.connected=false;await ensureToken(true);return driveFetch(url,options,false);}
     if(!res.ok){let detail='';try{detail=await res.text();}catch(_){}throw new Error(`Google Drive API hatasi (${res.status}). ${detail.slice(0,260)}`);}
     if(res.status===204)return null;
-    const ct=res.headers.get('content-type')||'';return ct.includes('json')?res.json():res.text();
+    const ct=res.headers.get('content-type')||'';
+    const result=await (ct.includes('json')?res.json():res.text());assertConnection(op);return result;
   }
 
-  async function loadDriveAccount(){
-    try{const info=await driveFetch(`${DRIVE_API}/about?fields=user(displayName,emailAddress)`,{},false);state.accountLabel=[info&&info.user&&info.user.displayName,info&&info.user&&info.user.emailAddress].filter(Boolean).join(' · ');}catch(_){state.accountLabel='Google Drive bagli';}
-  }
-
-  async function connectDrive(){
+  async function loadDriveAccount(op){
     try{
-      await loadHub();await ensureToken(true);await loadDriveAccount();state.connected=true;toast('Google Drive baglantisi kuruldu.','ok');render();
-      if(!state.settings.rootFolderId)await ensureRootFolder(true);
-    }catch(err){state.connected=false;render();alert('Google Drive baglantisi kurulamadi: '+(err.message||err));}
+      const info=await driveFetch(`${DRIVE_API}/about?fields=user(displayName,emailAddress)`,{},false);assertConnection(op);
+      state.accountLabel=[info?.user?.displayName,info?.user?.emailAddress].filter(Boolean).join(' · ');
+    }catch(error){assertConnection(op);state.accountLabel='Google Drive bagli';}
+  }
+
+  function connectDrive(){
+    let op;
+    try{op=connectionContext();}catch(error){alert(error.message);return Promise.resolve();}
+    if(connectRequest&&connectionCurrent(connectRequest.op))return connectRequest.promise;
+    const request={op,promise:null};connectRequest=request;
+    request.promise=(async()=>{
+      try{
+        await loadHub();assertConnection(op);
+        await ensureToken(true);assertConnection(op);
+        await loadDriveAccount(op);assertConnection(op);
+        state.connected=true;toast('Google Drive baglantisi kuruldu.','ok');render();
+        if(!state.settings.rootFolderId)await ensureRootFolder(true);
+      }catch(err){
+        if(connectionCurrent(op)){state.connected=false;render();alert('Google Drive baglantisi kurulamadi: '+(err.message||err));}
+      }finally{if(connectRequest===request)connectRequest=null;}
+    })();
+    return request.promise;
   }
 
   async function disconnectDrive(){
-    const token=state.accessToken;state.accessToken='';state.tokenExpiresAt=0;state.connected=false;state.accountLabel='';
+    const token=state.accessToken;clearConnection();
     try{if(token&&window.google&&google.accounts&&google.accounts.oauth2)google.accounts.oauth2.revoke(token,()=>{});}catch(_){}
     render();toast('Google Drive oturum baglantisi kapatildi.','info');
   }
@@ -186,22 +259,26 @@
   function typeFolderName(type){return ({'pq-source':'01_PQ_Kaynaklari','cap-source':'06_CAP_Kaynaklari','cap-evidence':'02_CAP_Kanitlari','visit-evidence':'03_Ziyaret_Kanitlari','icao-report':'04_ICAO_Raporlari','ei-source':'05_EI_OLF_Kaynaklari','other':'99_Diger'})[type]||'99_Diger';}
 
   async function ensureTypeFolder(type){
+    const op=connectionContext();
     const root=await ensureRootFolder(false),cacheKey=`type:${type}`;
+    assertConnection(op);
     if(state.folderCache.has(cacheKey))return state.folderCache.get(cacheKey);
     const q=`name='${typeFolderName(type).replace(/'/g,"\\'")}' and '${root}' in parents and mimeType='application/vnd.google-apps.folder' and trashed=false`;
     try{
       const res=await driveFetch(`${DRIVE_API}/files?q=${encodeURIComponent(q)}&spaces=drive&fields=files(id,name)&pageSize=10`,{},false);
+      assertConnection(op);
       if(res&&res.files&&res.files[0]){state.folderCache.set(cacheKey,res.files[0].id);return res.files[0].id;}
-    }catch(_){/* drive.file ile arama kisitli olabilir; yeni klasor olusturulur */}
-    const folder=await createFolder(typeFolderName(type),root);state.folderCache.set(cacheKey,folder.id);return folder.id;
+    }catch(error){assertConnection(op);/* drive.file ile arama kisitli olabilir */}
+    const folder=await createFolder(typeFolderName(type),root);assertConnection(op);state.folderCache.set(cacheKey,folder.id);return folder.id;
   }
 
   async function sha256(file){try{if(!crypto||!crypto.subtle||!file||!file.arrayBuffer)return'';const hash=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());return[...new Uint8Array(hash)].map(b=>b.toString(16).padStart(2,'0')).join('');}catch(_){return'';}}
 
   async function uploadFile(file,meta={}){
+    const op=connectionContext();
     if(!file)throw new Error('Yuklenecek dosya secilmedi.');
     await ensureToken(false);
-    const folderId=await ensureTypeFolder(meta.documentType||'other');
+    const folderId=await ensureTypeFolder(meta.documentType||'other');assertConnection(op);
     const metadata={name:file.name,parents:[folderId],appProperties:{usoapApp:'usoap-cma-cap-takip',documentType:String(meta.documentType||'other'),area:String(meta.area||''),pq:String(meta.pq||''),...(meta.sha256?{sha256:meta.sha256}:{})}};
     const boundary='usoap_'+Math.random().toString(36).slice(2)+Date.now().toString(36);
     const body=new Blob([
@@ -211,21 +288,23 @@
     ]);
     const fields='id,name,mimeType,size,webViewLink,webContentLink,createdTime,modifiedTime,parents';
     const result=await driveFetch(`${DRIVE_UPLOAD_API}?uploadType=multipart&fields=${encodeURIComponent(fields)}`,{method:'POST',headers:{'Content-Type':`multipart/related; boundary=${boundary}`},body},false);
-    return {...result,sha256:meta.sha256||await sha256(file),folderId};
+    const hash=meta.sha256||await sha256(file);assertConnection(op);
+    return {...result,sha256:hash,folderId};
   }
 
   async function saveRecord(raw){
+    const op=sessionContext();
     if(typeof db==='undefined'||!db)throw new Error('Firebase Realtime Database baglantisi bulunamadi.');
     if(!currentUser())throw new Error('Dokuman kaydi icin yetkili kullanici girisi gerekir.');
     const id=raw.id||makeId(),existing=state.records[id]||{},ts=nowIso();
     const rec=normalizeRecord(id,{...existing,...raw,id,createdAt:existing.createdAt||ts,createdBy:existing.createdBy||userLabel(),updatedAt:ts,updatedBy:userLabel()});
-    await db.ref(`${RECORDS_PATH}/${safeDbKey(id)}`).set(firebaseSafe(rec));state.records[id]=rec;render();return rec;
+    await db.ref(`${RECORDS_PATH}/${safeDbKey(id)}`).set(firebaseSafe(rec));assertSession(op);state.records[id]=rec;render();return rec;
   }
 
   async function removeRecord(id){
-    const rec=state.records[id];if(!rec)return;
+    const op=sessionContext(),rec=state.records[id];if(!rec)return;
     if(!confirm(`Dokuman merkezi kaydi silinsin mi?\n\n${rec.name}\n\nDrive dosyasinin kendisi SILINMEYECEK.`))return;
-    await db.ref(`${RECORDS_PATH}/${safeDbKey(id)}`).remove();delete state.records[id];render();toast('Metadata kaydi silindi; Drive dosyasi korunuyor.','ok');
+    await db.ref(`${RECORDS_PATH}/${safeDbKey(id)}`).remove();assertSession(op);delete state.records[id];render();toast('Metadata kaydi silindi; Drive dosyasi korunuyor.','ok');
   }
 
   function extractDriveId(url){
@@ -244,8 +323,9 @@
     const input=document.getElementById('driveDocFile'),file=input&&input.files&&input.files[0];if(!file)return alert('Once bir dosya secin.');
     const meta=readForm('driveDoc');
     try{
+      const op=connectionContext();
       setBusy(true,'Drive dosya yuklemesi yapiliyor...');
-      const d=await uploadFile(file,meta);
+      const d=await uploadFile(file,meta);assertConnection(op);
       await saveRecord({...meta,provider:'google-drive',source:'upload',driveFileId:d.id,name:d.name||file.name,mimeType:d.mimeType||file.type,size:Number(d.size||file.size)||0,sha256:d.sha256||'',webViewLink:d.webViewLink||`https://drive.google.com/open?id=${d.id}`,webContentLink:d.webContentLink||'',folderId:d.folderId||'',driveCreatedTime:d.createdTime||'',driveModifiedTime:d.modifiedTime||''});
       if(input)input.value='';toast('Dosya Google Drive\'a yuklendi ve dokuman merkezine kaydedildi.','ok');
     }catch(err){alert('Dosya yuklenemedi: '+(err.message||err));}
@@ -267,7 +347,7 @@
     const clientId=String((document.getElementById('driveClientId')||{}).value||'').trim();
     const rootFolderName=String((document.getElementById('driveRootFolderName')||{}).value||ROOT_FOLDER_DEFAULT).trim()||ROOT_FOLDER_DEFAULT;
     const autoArchivePq=!!((document.getElementById('driveAutoArchivePq')||{}).checked);
-    try{await saveSettings({clientId,rootFolderName,autoArchivePq});state.tokenClient=null;state.accessToken='';state.connected=false;state.accountLabel='';toast('Google Drive ayarlari kaydedildi.','ok');}
+    try{await saveSettings({clientId,rootFolderName,autoArchivePq});clearConnection();render();toast('Google Drive ayarlari kaydedildi.','ok');}
     catch(err){alert('Drive ayarlari kaydedilemedi: '+(err.message||err));}
   }
 
@@ -370,10 +450,9 @@
 
   async function archiveCapSourceDocument(file,{areas=[],sourceDate=''}={}){
     if(typeof window.hasAccessPermission==='function'&&!window.hasAccessPermission('documents.write'))throw new Error('Drive belge kaydı için yetki gerekiyor.');
-    const uid=currentUser()?.uid;
-    if(!uid)throw new Error('Drive arşivi için yetkili giriş gerekiyor.');
-    await loadHub();
-    const hash=await sha256(file);
+    const op=connectionContext();
+    await loadHub();assertConnection(op);
+    const hash=await sha256(file);assertConnection(op);
     if(!hash)throw new Error('Dosyanın parmak izi hesaplanamadı.');
     const existing=allRecords().find(r=>r.documentType==='cap-source'&&r.sha256===hash&&r.driveFileId);
     if(existing)return existing;
@@ -386,29 +465,35 @@
     const uploaded=matches?.files?.[0];
     const d=uploaded||await uploadFile(file,meta);
     if(!d?.id)throw new Error('Drive dosya kimliği alınamadı.');
-    if(currentUser()?.uid!==uid||typeof window.hasAccessPermission==='function'&&!window.hasAccessPermission('documents.write'))throw new Error('Oturum veya belge yazma yetkisi değişti.');
+    assertConnection(op);
+    if(typeof window.hasAccessPermission==='function'&&!window.hasAccessPermission('documents.write'))throw new Error('Oturum veya belge yazma yetkisi değişti.');
     return saveRecord({...meta,provider:'google-drive',source:'upload',driveFileId:d.id,name:d.name||file.name,mimeType:d.mimeType||file.type,size:Number(d.size||file.size)||0,webViewLink:d.webViewLink||`https://drive.google.com/open?id=${d.id}`,webContentLink:d.webContentLink||'',folderId:d.folderId||d.parents?.[0]||'',driveCreatedTime:d.createdTime||'',driveModifiedTime:d.modifiedTime||''});
   }
 
   async function archivePqSourceDocument(file,context={}){
-    await loadHub();
+    const op=connectionContext();
+    await loadHub();assertConnection(op);
     if(!state.settings.autoArchivePq||!tokenUsable())return null;
     const meta={documentType:'pq-source',area:String(context.area||context.meta&&context.meta.area||'').toUpperCase(),pqEditionKey:String(context.editionKey||''),pqDocumentId:String(context.documentId||''),description:`ICAO PQ kaynak DOCX · ${String(context.editionKey||'')}`};
-    const d=await uploadFile(file,meta);
+    const d=await uploadFile(file,meta);assertConnection(op);
     const rec=await saveRecord({...meta,provider:'google-drive',source:'upload',driveFileId:d.id,name:d.name||file.name,mimeType:d.mimeType||file.type,size:Number(d.size||file.size)||0,sha256:d.sha256||'',webViewLink:d.webViewLink||`https://drive.google.com/open?id=${d.id}`,webContentLink:d.webContentLink||'',folderId:d.folderId||'',driveCreatedTime:d.createdTime||'',driveModifiedTime:d.modifiedTime||''});
     return{status:'stored',provider:'google-drive',name:rec.name,size:rec.size,type:rec.mimeType,sha256:rec.sha256,fileId:rec.driveFileId,downloadURL:'',webViewLink:rec.webViewLink,documentRegistryId:rec.id,storagePath:''};
   }
 
   function attachLiveListener(){
-    if(state.liveAttached||typeof db==='undefined'||!db||!currentUser())return;
-    state.liveAttached=true;
-    try{db.ref(DB_ROOT).on('value',snap=>{const raw=snap.exists()?snap.val():{};state.settings=normalizeSettings(raw&&raw.settings);state.records={};const records=raw&&raw.records||{};Object.keys(records).forEach(id=>state.records[id]=normalizeRecord(id,records[id]));state.loaded=true;render();},err=>{console.warn('Dokuman merkezi canli dinleyici hatasi',err);state.liveAttached=false;});}catch(err){state.liveAttached=false;console.warn('Dokuman merkezi canli dinleyici kurulamadi',err);}
+    if(state.liveAttached||typeof db==='undefined'||!db||!sessionUid)return;
+    const op={uid:sessionUid,epoch:sessionEpoch};
+    if(liveRef&&liveCallback)liveRef.off('value',liveCallback);
+    liveRef=db.ref(DB_ROOT);state.liveAttached=true;
+    liveCallback=snap=>{if(sessionCurrent(op)){applyHub(snap.exists()?snap.val():{});render();}};
+    try{liveRef.on('value',liveCallback,error=>{
+      if(sessionCurrent(op)){console.warn('Dokuman merkezi canli dinleyici hatasi',error);state.liveAttached=false;}
+    });}catch(error){state.liveAttached=false;console.warn('Dokuman merkezi canli dinleyici kurulamadi',error);}
   }
   function setupLiveListener(){
     try{
-      if(currentUser())attachLiveListener();
-      else if(typeof firebase!=='undefined'&&firebase.auth)firebase.auth().onAuthStateChanged(user=>{if(user)attachLiveListener();});
-    }catch(err){console.warn('Dokuman merkezi auth dinleyicisi kurulamadi',err);}
+      if(typeof firebase!=='undefined'&&firebase.auth)firebase.auth().onAuthStateChanged(syncUser);
+    }catch(error){console.warn('Dokuman merkezi auth dinleyicisi kurulamadi',error);}
   }
 
   window.ICADriveDocuments={state,loadHub,render,refresh,connectDrive,disconnectDrive,saveSettingsFromUi,resetRootFolder,ensureRootFolder,uploadFromUi,registerLinkFromUi,removeRecord,copyLink,archivePqSourceDocument,archiveCapSourceDocument,checksumFile:sha256,extractDriveId,allRecords,isConfigured,tokenUsable,countForPq,countForVisit,openContext};
@@ -427,7 +512,7 @@
     const persistedKeys=Object.keys(state.settings||{}).filter(k=>forbiddenPersistentKeys.includes(k));
     const result={
       passed:!!document.getElementById('tab-drive-documents')&&DRIVE_SCOPE==='https://www.googleapis.com/auth/drive.file'&&persistedKeys.length===0,
-      moduleVersion:'drive-documents-v1.0-rc1',
+      moduleVersion:'drive-documents-v1.0-rc1.4.30',
       scope:DRIVE_SCOPE,configured:isConfigured(),connected:state.connected===true,loaded:state.loaded===true,recordCount:allRecords().length,
       tokenPersistence:persistedKeys.length?`risk:${persistedKeys.join(',')}`:'memory-only',
       storageMode:String(window.PQ_ORIGINAL_DOCUMENT_STORAGE_MODE||'external').toLowerCase()

@@ -1,0 +1,26 @@
+CAP Follow Up RC1.4.30
+28 Kasım 2026
+
+Son kabul kontrollerinde bulunan oturum ve yükleme sorunları
+
+• Uygulama hesabından çıkışta Drive bağlantısının bellekteki erişim bilgileri, belge önbelleği ve eski veri dinleyicisi temizlenir. Başka hesapla girişte önceki bağlantı kullanılmaz. Aynı kullanıcının normal oturum yenilemesi bağlantıyı kesmez.
+• Çıkıştan veya Bağlantıyı Kes işleminden sonra gecikerek gelen Google yetkilendirme yanıtları eski bağlantıyı yeniden açmaz. Bağlan düğmesine birden fazla basılması tek bağlantı isteğiyle işlenir. Kapatılan bağlantı penceresinden sonra yeniden denenebilir.
+• Eşzamanlı belge okumaları aynı Firebase yüklemesini bekler. Geç gelen eski okuma ve dinleyici yanıtları yeni oturumun veya daha güncel canlı verinin üzerine yazamaz. Drive kök klasörü değişirse alt klasör önbelleği yenilenir.
+• CAP aktarımı sırasında oturum değişirse eski aktarım yeni oturumda kendiliğinden kaydedilmez. Önizleme korunur ve kullanıcı yeniden kaydetmeyi seçebilir. Geçici Drive arşivleme hatası ise CAP verisinin bağımsız aktarımını engellemez.
+• Başlamış bir ağ işlemi sunucuya ulaşmış olabilir. Oturum değişikliği sonraki adımları ve eski yanıtların yeni oturumun önbelleğine uygulanmasını durdurur. Sunucuda oluşmuş dosyaları silmez.
+
+Kullanım ve kurulum
+
+ZIP içindeki cap_follow_up klasörünün içeriğini mevcut proje klasörüne kopyalayın. Ctrl+F5 ile açıp RC1.4.30 rozetini kontrol edin. Yeni Firebase kuralı veya veri taşıması gerekmez.
+
+Uygulama hesabından çıkıp yeniden girdikten sonra dosya yüklemek için Doküman & Kanıt Merkezi’ndeki Bağlan düğmesiyle Google Drive bağlantısını yeniden kurun. Kayıtlı belge bağlantıları Firebase’den yüklenmeye devam eder.
+
+RC1.4.29’daki bildirim tercihleri, eksik CAP arşivini tamamlama ve raporlarda kayıtlı/güncel kapsam seçimi bu pakete dahildir.
+
+Doğrulama
+
+18 test dosyasında 320 başarılı sonuç ve 51 başarılı statik kontrol alındı. Yeni oturum ve eşzamanlı yükleme testleri eski sürümdeki hataları yeniden üretti. Çıkış, hesap değişimi, gecikmiş OAuth/Firebase yanıtları, bağlantı penceresini kapatma, yeniden bağlanma, dosya arşivleme ve arşivi tekrar kullanma kontrol edildi.
+
+Tarayıcıda CAP Word/Excel önizlemesi, aktarım, arşiv hatasından dönüş, aynı hesapla yeniden girişte aktarımın durması ve yeniden denemeye açık kalması doğrulandı. Raporlarda kayıtlı/güncel kapsam için üretilen altı PDF, DOCX ve XLSX dosyasının içerikleri kontrol edildi.
+
+Testlerde Firebase ve Drive servisleri taklit edildi. Canlı kullanıcı verileri ve yayın ortamı değiştirilmedi. Gerçek hesap ve mevcut proje verileriyle yayın öncesi son kabul kontrolü ayrıca yapılmalıdır.
