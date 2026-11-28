@@ -1006,3 +1006,10 @@
 .visit-hub-context [role="status"]:empty { display: none; }
 
 #systemIntegrityCenter[hidden], #dataQualityFieldsPanel[hidden] { display: none !important; }
+
+/* CAP source archive recovery actions in the data manager. */
+#wordFileList{max-height:190px;flex-direction:column;flex-wrap:nowrap;}
+#wordFileList .file-badge{box-sizing:border-box;width:100%;gap:8px;flex-wrap:wrap;flex-shrink:0;}
+#wordFileList .truncate{flex:1 1 210px;min-width:0;overflow-wrap:anywhere;}
+#wordFileList [data-cap-archive]{font-size:11px;padding:4px 7px;}
+#wordFileList .file-remove-btn{margin-left:auto;background:transparent;border:0;}

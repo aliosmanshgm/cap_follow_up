@@ -343,6 +343,7 @@
   function render(){
     if(!document.getElementById('tab-drive-documents'))return;
     renderSelects();renderSettings();renderStatus();const records=allRecords();renderKpis(records);renderTable();
+    if(typeof window.renderFileList==='function')window.renderFileList();
   }
 
   function setBusy(on,text=''){const el=document.getElementById('driveBusy');if(el){el.style.display=on?'flex':'none';el.textContent=text||'Islem yapiliyor...';}}
@@ -369,6 +370,8 @@
 
   async function archiveCapSourceDocument(file,{areas=[],sourceDate=''}={}){
     if(typeof window.hasAccessPermission==='function'&&!window.hasAccessPermission('documents.write'))throw new Error('Drive belge kaydı için yetki gerekiyor.');
+    const uid=currentUser()?.uid;
+    if(!uid)throw new Error('Drive arşivi için yetkili giriş gerekiyor.');
     await loadHub();
     const hash=await sha256(file);
     if(!hash)throw new Error('Dosyanın parmak izi hesaplanamadı.');
@@ -383,6 +386,7 @@
     const uploaded=matches?.files?.[0];
     const d=uploaded||await uploadFile(file,meta);
     if(!d?.id)throw new Error('Drive dosya kimliği alınamadı.');
+    if(currentUser()?.uid!==uid||typeof window.hasAccessPermission==='function'&&!window.hasAccessPermission('documents.write'))throw new Error('Oturum veya belge yazma yetkisi değişti.');
     return saveRecord({...meta,provider:'google-drive',source:'upload',driveFileId:d.id,name:d.name||file.name,mimeType:d.mimeType||file.type,size:Number(d.size||file.size)||0,webViewLink:d.webViewLink||`https://drive.google.com/open?id=${d.id}`,webContentLink:d.webContentLink||'',folderId:d.folderId||d.parents?.[0]||'',driveCreatedTime:d.createdTime||'',driveModifiedTime:d.modifiedTime||''});
   }
 
@@ -407,7 +411,7 @@
     }catch(err){console.warn('Dokuman merkezi auth dinleyicisi kurulamadi',err);}
   }
 
-  window.ICADriveDocuments={state,loadHub,render,refresh,connectDrive,disconnectDrive,saveSettingsFromUi,resetRootFolder,ensureRootFolder,uploadFromUi,registerLinkFromUi,removeRecord,copyLink,archivePqSourceDocument,archiveCapSourceDocument,extractDriveId,allRecords,isConfigured,tokenUsable,countForPq,countForVisit,openContext};
+  window.ICADriveDocuments={state,loadHub,render,refresh,connectDrive,disconnectDrive,saveSettingsFromUi,resetRootFolder,ensureRootFolder,uploadFromUi,registerLinkFromUi,removeRecord,copyLink,archivePqSourceDocument,archiveCapSourceDocument,checksumFile:sha256,extractDriveId,allRecords,isConfigured,tokenUsable,countForPq,countForVisit,openContext};
   window.renderDriveDocumentsCenter=async function(){await loadHub();render();};
   window.connectGoogleDrive=connectDrive;
   window.disconnectGoogleDrive=disconnectDrive;

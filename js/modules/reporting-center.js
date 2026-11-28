@@ -11,7 +11,7 @@
     weekly:{icon:'📋',label:'İç Yönetim / Haftalık Takip',short:'Haftalık',description:'Geciken ve yaklaşan işler, sorumlu birimler, validasyon hazırlığı, ziyaretler, veri bütünlüğü ve son belgeler.'}
   };
 
-  const defaults=()=>({profile:'executive',area:'ALL',visitId:'',capAsOf:'',includeDraft:false,includeProjection:true,includeIntegrity:true,includeDocuments:true,reportDate:new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Istanbul'}),title:'',notes:''});
+  const defaults=()=>({profile:'executive',area:'ALL',visitId:'',visitSource:'saved',capAsOf:'',includeDraft:false,includeProjection:true,includeIntegrity:true,includeDocuments:true,reportDate:new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Istanbul'}),title:'',notes:''});
   let state=defaults();
   let lastModel=null;
 
@@ -93,10 +93,11 @@
       return String(x.visitId||'')===String(visitId)&&(!area||areaPass(area));
     });
     const target=selectedVisit;
-    const targetPqs=arr(target?.scope?.pqs).filter(p=>p&&areaPass(p.area||src.pqMasterData?.[p.pq]?.alan));
-    const targetSteps=arr(target?.scope?.steps).filter(p=>p&&areaPass(p.area||src.pqMasterData?.[p.pq]?.alan||targetPqs.find(q=>q.pq===p.pq)?.area));
+    const visitScope=window.buildVisitReportScope(target,state.profile==='validation'?state.visitSource:'saved',{includeCurrentPqSteps:true});
+    const targetPqs=arr(visitScope.pqs).filter(p=>p&&areaPass(p.area||src.pqMasterData?.[p.pq]?.alan));
+    const targetSteps=arr(visitScope.steps).filter(p=>p&&areaPass(p.area||src.pqMasterData?.[p.pq]?.alan||targetPqs.find(q=>q.pq===p.pq)?.area));
     return {generatedAt:new Date().toISOString(),cap,candidates,docs:documentsInScope,integrity:integrity(),firstEi,latestEi:num(officialEi),official,
-      officialRows,areaRows,area,visits:scopedVisits,selectedVisit,targetPqs,targetSteps,resultStage,projection,
+      officialRows,areaRows,area,visits:scopedVisits,selectedVisit,visitScope,targetPqs,targetSteps,resultStage,projection,
       pending:state.includeDraft?arr(analysis.pending).filter(r=>(!state.visitId||String(r.linkedVisitId||r.snapshot?.linkedVisitId||'')===state.visitId)&&(state.area==='ALL'||arr(r.scopeAreas||r.snapshot?.scopeAreas).includes(state.area))):[],
       validatedPqs:arr(analysis.periods).flatMap(p=>arr(p.pqChanges).map(x=>({...x,assessment:eventName(p.curr),assessmentDate:eventDate(p.curr)})))
         .filter(p=>areaPass(p.area)&&(!state.visitId||String(p.visitId||'')===state.visitId)),
@@ -122,6 +123,8 @@
       [label('Denetim alanı','Audit area'),scope],[label('CAP kaynak tarihi','CAP source date'),state.capAsOf||label('Her alanın en güncel kaynağı','Latest source per area')],
       [label('Hedef ziyaret','Target visit'),m.selectedVisit?visitName(m.selectedVisit):'—'],
       [label('Ziyaret aşaması','Visit stage'),resultDescription],
+      ...(m.selectedVisit&&selectedProfile==='validation'?[[label('Ziyaret kapsam kaynağı','Visit scope source'),m.visitScope.label],
+        [label('Kapsam kayıt tarihi','Scope saved at'),m.visitScope.date||'—']]:[]),
       [label('Sonuç kapsamı','Result scope'),state.includeDraft?label('Nihai ve ayrı gösterilen taslak/geçici','Final and separately listed draft/provisional'):label('Nihai','Final')]
     ];
     addTable(label('Rapor bağlamı','Report context'),'Rapor_Baglami',[label('Alan','Field'),label('Değer','Value')],context,[1,2]);
@@ -161,8 +164,8 @@
       m.visits.map(v=>[visitName(v),v.icaoVisitType||v.visitType,arr(v.areas).join(', '),[v.plannedStart,v.plannedEnd].filter(Boolean).join(' / '),visitStatus(v),v.objective]),[1.5,.8,1,1.2,.8,2]);
     if(selectedProfile==='validation'){
       if(m.selectedVisit){
-        addTable('Ziyaret kapsamındaki PQ’lar','Ziyaret_Kapsami',['PQ','Alan','Durum','PQ kimliği','Kaynak'],m.targetPqs.map(p=>[p.pq,p.area,p.statusLabel,p.pqConceptId,p.sourceStateLabel||p.sourceState]),[.7,.75,1.5,1.4,1.5]);
-        addTable('Ziyaret kapsamındaki CAP adımları','Ziyaret_CAP_Adimlari',['PQ','Adım','Eylem','Sorumlu','Hedef','Durum','Kanıt'],m.targetSteps.map(s=>[s.pq,s.step,s.action,s.office,s.estDate,s.statusLabel,s.evidenceReference]),[.7,.6,2.6,1.2,1,1,2]);
+        addTable('Ziyaret kapsamındaki PQ’lar','Ziyaret_Kapsami',['PQ','Alan','Durum','PQ kimliği','Rapor kaynağı','Kaynak tarihi'],m.targetPqs.map(p=>[p.pq,p.area,p.statusLabel,p.pqConceptId,p.reportSource,p.sourceReportDate||p.snapshotAt||'—']),[.65,.6,1,1.2,1.7,1.2]);
+        addTable('Ziyaret kapsamındaki CAP adımları','Ziyaret_CAP_Adimlari',['PQ','Adım','Eylem','Sorumlu','Hedef','Durum','Kanıt','Rapor kaynağı','Kaynak dosya / tarih'],m.targetSteps.map(s=>[s.pq,s.step,s.action,s.office,s.estDate,s.statusLabel,s.evidenceReference,s.reportSource,[s.sourceFile,s.sourceReportDate].filter(Boolean).join(' · ')]),[.6,.5,2.5,1,1,.8,1.7,1.5,1.7]);
         for(const [title,sheet,items] of [['Ziyaret takipleri','Ziyaret_Takipleri',m.follow],['Ziyaret danışmaları','Ziyaret_Danismalari',m.consultations]]){
           addTable(title,sheet,['PQ','Konu','Sorumlu','Tarih','Durum'],items.map(x=>[x.pq||x.source?.pq,x.title||x.subject||x.topic||x.expectedOutput||x.description||x.source?.targetLabel||x.source?.noteText,x.responsible||x.owner||x.responsibleUnit||x.unit,x.dueDate||x.targetDate||x.followUpDate||x.expectedResponseDate,x.statusLabel||x.status]),[.8,2.75,1.4,1,1]);
         }
@@ -194,7 +197,7 @@
 
   function syncControls(){
     const set=(id,val)=>{const e=document.getElementById(id);if(e&&document.activeElement!==e)e.value=val??'';};
-    set('reportCenterDate',state.reportDate);set('reportCenterTitle',state.title);set('managementNotes',state.notes);set('reportCenterArea',state.area);set('reportCenterCapDate',state.capAsOf);
+    set('reportCenterDate',state.reportDate);set('reportCenterTitle',state.title);set('managementNotes',state.notes);set('reportCenterArea',state.area);set('reportCenterCapDate',state.capAsOf);set('reportCenterVisitSource',state.visitSource);
     for(const key of ['Draft','Projection','Integrity','Documents']){
       const el=document.getElementById('reportCenterInclude'+key);if(el)el.checked=!!state['include'+key];
     }
@@ -205,6 +208,7 @@
       if(state.visitId&&!options.some(v=>String(v.id)===state.visitId)){state.visitId='';saveState();}
       visit.value=state.visitId;
     }
+    const scopeControl=document.getElementById('reportCenterVisitSource');if(scopeControl)scopeControl.disabled=!state.visitId||state.profile!=='validation';
     document.querySelectorAll('[data-report-profile]').forEach(b=>b.classList.toggle('active',b.dataset.reportProfile===state.profile));
     const desc=document.getElementById('reportCenterProfileDescription');if(desc)desc.textContent=profile().description;
   }
@@ -222,6 +226,7 @@
     state.reportDate=value('reportCenterDate')||defaults().reportDate;
     state.capAsOf=value('reportCenterCapDate');state.title=value('reportCenterTitle');state.notes=value('managementNotes');
     state.area=value('reportCenterArea')||'ALL';state.visitId=value('reportCenterVisit');
+    state.visitSource=value('reportCenterVisitSource')==='current'?'current':'saved';
     for(const key of ['Draft','Projection','Integrity','Documents'])state['include'+key]=!!document.getElementById('reportCenterInclude'+key)?.checked;
     saveState();render();
   }
@@ -271,6 +276,7 @@
   window.runReportingCenterSelfCheck=()=>({passed:!!document.getElementById('reportCenterRoot')&&currentDocument().blocks.length>0});
 
   loadState();
+  if(state.visitSource!=='current')state.visitSource='saved';
   if(!Object.hasOwn(PROFILES,state.profile))state.profile='executive';
   document.addEventListener('DOMContentLoaded',()=>{if(document.getElementById('tab-report')?.classList.contains('active'))render();});
 })();

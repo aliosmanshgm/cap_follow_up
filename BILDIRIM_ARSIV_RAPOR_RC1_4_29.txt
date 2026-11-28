@@ -1,0 +1,30 @@
+CAP Follow Up RC1.4.29
+28 Kasım 2026
+
+Bildirim durumu
+
+• Tekilleştirilen otomatik görevlerin kesin olarak eşleştirilebilen eski bildirimlerindeki okundu, kapatıldı ve erteleme tercihleri korunur. Aynı adlı farklı ziyaretlerin belirsiz eski bildirimleri birleştirilmez.
+• Günün, kalan/geciken gün sayısının ve otomatik önem seviyesinin değişmesi bildirimi yeniden açmaz. Erteleme kendi bitiş tarihinde sona erer. Görev durumu, hedef/takip tarihi, sorumlu, birim veya kullanıcının seçtiği öncelik değişirse bildirim yeniden değerlendirilir.
+• Geri getir işlemi eski kayıttaki kapatma veya ertelemenin yeniden uygulanmasını engeller. Tercihler kullanıcıya özel Firebase yolunda tutulmaya devam eder.
+
+Eksik CAP kaynak arşivini tamamlama
+
+• Veri Yönetimi → CAP kaynak dosyaları listesinde arşiv bağlantısı olmayan kaynakların yanında Drive arşivi eksik ve Arşivi tamamla görünür.
+• Doküman & Kanıt Merkezi’nden Google Drive’a bağlanın. Arşivi tamamla düğmesine basıp listedeki kaynakla aynı adlı özgün Word veya Excel dosyasını seçin. Ana veri ve belge yazma yetkisi gerekir.
+• Yeni içe aktarımlarda dosyanın SHA-256 parmak izi saklanır. Eski kaynaklarda seçilen dosyanın PQ, adım, eylem, ofis, hedef, ilerleme ve kanıt alanları kayıtlı CAP içeriğiyle karşılaştırılır. Eşleşmeyen dosya bağlanmaz.
+• İşlem yalnız özgün dosyanın arşivini ve CAP satırlarının belge bağlantısını tamamlar. CAP adımları tekrar içe aktarılmaz. Önceki kaynak tarihleri ve elle girilen notlar korunur.
+• Drive arşivi oluşup CAP bağlantısının Firebase kaydı başarısız olursa yeniden aynı dosyayı seçerek deneyin. Mevcut arşiv parmak izi üzerinden yeniden kullanılır.
+
+Raporlama Merkezi
+
+• Validasyon / Ziyaret profilinde hedef ziyareti seçin. Ziyaret kapsam kaynağı alanından Kaydedilmiş ziyaret kapsamı veya Güncel kaynakla karşılaştırma seçilebilir. Varsayılan kayıtlı kapsamdır.
+• Güncel karşılaştırma, kapsamda bulunan PQ’ların güncel CAP verisini ve yeni adımlarını rapora getirir. Kayıtlı PQ sürümleri korunur. Güncel eşleşmesi olmayan satırlar kayıtlı değeri ve açıklamasıyla gösterilir. Ziyaret kaydı değiştirilmez.
+• Önizleme, PDF, Word ve Excel aynı kapsamı ve kaynak bilgilerini kullanır. Genel CAP portföyünün CAP kaynak tarihi filtresi ayrıca uygulanır.
+
+Kurulum ve doğrulama
+
+ZIP içindeki cap_follow_up klasörünün içeriğini mevcut proje klasörüne kopyalayın. Ctrl+F5 ile açıp RC1.4.29 rozetini kontrol edin. Yeni Firebase kuralı veya toplu veri taşıması gerekmez.
+
+16 test dosyasında 301 başarılı sonuç ve 51 başarılı statik kontrol alındı. Temsili Firebase ve Drive servisleriyle arşiv hatası, yanlış dosya seçimi, eski kaynak doğrulaması, kayıt hatasından dönüş ve tekrar deneme akışları kontrol edildi. Kayıtlı/güncel kapsam için altı gerçek PDF, DOCX ve XLSX dosyası üretildi, içerikleri ve alan filtreleri doğrulandı. PDF tablo yerleşimi görsel olarak incelendi.
+
+Canlı Firebase/Drive verisi ve yayın ortamı değiştirilmedi. Gerçek kullanıcı hesabıyla Drive arşivleme ve mevcut proje verileriyle son kabul kontrolü yayın öncesinde yapılmalıdır.

@@ -70,6 +70,9 @@ check('old overrides appear on the surviving task and an ambiguous legacy name n
         [safe('auto::integrity::'+capLink.action.relatedIssueIds[0])]:{owner:'Link owner'},
         [safe('auto::visit::result::a')]:{owner:'Primary owner'}
     }})});
+    assert.ok(action('visit','result::a').relatedTaskKeys.includes('auto::integrity::'+safe(target.action.legacyIssueId)));
+    assert.ok(!action('visit','result::b').relatedTaskKeys.includes('auto::integrity::'+safe('visit::official-completed-no-result::ICVM')));
+    assert.ok(action('integrity',capLink.id).relatedTaskKeys.includes('auto::integrity::'+safe(capLink.action.relatedIssueIds[0])));
     assert.equal(action('visit','result::a').notes,'Historical note');
     assert.equal(action('visit','result::a').owner,'Primary owner');
     assert.equal(action('visit','result::b').notes,'');

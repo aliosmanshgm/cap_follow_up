@@ -569,7 +569,7 @@ const I18N = {
     // ================================================================
     // STABILIZASYON PAKETI 1
     // ================================================================
-    const APP_RELEASE = Object.freeze({version:'1.0.0-rc1.4.28',label:'v1.0 RC1.4.28',buildDate:'2026-11-28',baseline:'RC1.4.27 + unified quality and integrity diagnostics',cacheTag:'20261128-v1.0-rc1.4.28'});
+    const APP_RELEASE = Object.freeze({version:'1.0.0-rc1.4.29',label:'v1.0 RC1.4.29',buildDate:'2026-11-28',baseline:'RC1.4.27 + unified quality and integrity diagnostics',cacheTag:'20261128-v1.0-rc1.4.29'});
     const STABILIZATION_VERSION = APP_RELEASE.label;
     window.USOAP_APP_RELEASE = APP_RELEASE;
     const stabilizationState = {
@@ -762,7 +762,7 @@ const I18N = {
         add('word', 'Word okuma motoru', (typeof JSZip !== 'undefined') ? 'ok' : 'error', (typeof JSZip !== 'undefined') ? 'JSZip hazır.' : 'Word ayrıştırma kütüphanesi yüklenemedi.');
         add('charts', 'Grafik motoru', (typeof Chart !== 'undefined') ? 'ok' : 'warn', (typeof Chart !== 'undefined') ? 'Chart.js hazır.' : 'Grafik kütüphanesi yüklenemedi.');
         const assetVersionIssues = getLocalAssetVersionIssues();
-        add('release-build', 'Release / cache bütünlüğü', assetVersionIssues.length ? 'error' : 'ok', assetVersionIssues.length ? `RC1.4.28 cache etiketiyle eşleşmeyen ${assetVersionIssues.length} yerel asset: ${assetVersionIssues.slice(0,6).join(', ')}` : `${APP_RELEASE.label} · build ${APP_RELEASE.buildDate} · bütün yerel assetler ${APP_RELEASE.cacheTag}.`);
+        add('release-build', 'Release / cache bütünlüğü', assetVersionIssues.length ? 'error' : 'ok', assetVersionIssues.length ? `RC1.4.29 cache etiketiyle eşleşmeyen ${assetVersionIssues.length} yerel asset: ${assetVersionIssues.slice(0,6).join(', ')}` : `${APP_RELEASE.label} · build ${APP_RELEASE.buildDate} · bütün yerel assetler ${APP_RELEASE.cacheTag}.`);
         let storageOk=true; try{localStorage.setItem('__usoap_rc_probe','1');localStorage.removeItem('__usoap_rc_probe');}catch(_){storageOk=false;}
         add('browser-storage', 'Tarayıcı yerel depolama', storageOk ? 'ok' : 'warn', storageOk ? 'localStorage kullanılabilir.' : 'localStorage kapalı; çevrimdışı cache ve bazı tercihler kalıcı olmayabilir.');
         const originalDocMode=String(window.PQ_ORIGINAL_DOCUMENT_STORAGE_MODE||'external').toLowerCase();
@@ -1224,18 +1224,22 @@ const I18N = {
             for (const row of rawData) {
                 if (!rowsBySource.has(row.sourceFile)) rowsBySource.set(row.sourceFile,new Map());
                 const date = window.CapCurrentSource.sourceDate(row), rows = rowsBySource.get(row.sourceFile);
-                if (!rows.has(date)) rows.set(date,row);
+                if (!rows.has(date)) rows.set(date,[]);
+                rows.get(date).push(row);
             }
             const documents = window.ICADriveDocuments?.state.records || {};
             wContainer.innerHTML = wordFiles.flatMap(name=>{
-                const sources=rowsBySource.get(name)||new Map([['',{}]]);
-                return [...sources.entries()].map(([date,row])=>{
-                    const fileId=documents[row.sourceDocumentRegistryId]?.driveFileId;
+                const sources=rowsBySource.get(name)||new Map();
+                return [...sources.entries()].map(([date,rows])=>{
+                    const archived=rows.map(row=>documents[row.sourceDocumentRegistryId]).filter(doc=>doc&&doc.status!=='deleted'&&doc.driveFileId);
+                    const fileId=archived[0]?.driveFileId;
+                    const repair=archived.length<rows.length?`<span>Drive arşivi eksik</span><button type="button" class="btn-outline" data-cap-archive="${escapeHtml(name)}" data-cap-date="${escapeHtml(date)}">Arşivi tamamla</button>`:'';
                     const label=[name,date].filter(Boolean).join(' · ');
                     const drive=fileId?`<a href="https://drive.google.com/open?id=${encodeURIComponent(fileId)}" target="_blank" rel="noopener noreferrer">Drive</a>`:'';
-                    return `<div class="file-badge"><span class="truncate" title="${escapeHtml(label)}">${escapeHtml(label)}</span>${drive}<button type="button" class="file-remove-btn" aria-label="CAP kaynağını kaldır" data-cap-remove="${escapeHtml(name)}" data-cap-date="${date}">✕</button></div>`;
+                    return `<div class="file-badge"><span class="truncate" title="${escapeHtml(label)}">${escapeHtml(label)}</span>${drive}${repair}<button type="button" class="file-remove-btn" aria-label="CAP kaynağını kaldır" data-cap-remove="${escapeHtml(name)}" data-cap-date="${date}">✕</button></div>`;
                 });
             }).join('');
+            for(const button of wContainer.querySelectorAll('[data-cap-archive]'))button.onclick=()=>beginCapArchiveRepair(button.dataset.capArchive,button.dataset.capDate);
             for(const button of wContainer.querySelectorAll('[data-cap-remove]'))button.onclick=()=>removeWordFile(button.dataset.capRemove,button.dataset.capDate);
         }
         
@@ -1785,6 +1789,7 @@ const I18N = {
 
     let capImportPlan = [];
     let capImportBusy = false;
+    let capArchiveTarget = null;
     const CAP_EXCEL_COLUMNS = ['PQ', 'Adım', 'Eylem', 'Sorumlu Ofis', 'Hedef Tarih', 'İlerleme', 'Kanıt Referansı'];
 
     function capWorkbookRows(workbook, fileName) {
@@ -1833,6 +1838,78 @@ const I18N = {
         document.getElementById('capImportConfirm').disabled = capImportBusy;
     }
 
+    async function readCapSourceFile(file) {
+        if (/\.docx$/i.test(file.name)) {
+            const zip=await JSZip.loadAsync(file),doc=zip.file('word/document.xml');
+            if(!doc)throw new Error('Word belge içeriği bulunamadı.');
+            const xml=new DOMParser().parseFromString(await doc.async('string'),'text/xml');
+            if(xml.querySelector('parsererror'))throw new Error('Word belge içeriği okunamadı.');
+            const parsed={rows:[],master:{}};
+            await parseDocxCapTables(xml,file.name,parsed);
+            if(!parsed.rows.length)throw new Error('PQ veya CAP adımı bulunamadı.');
+            return parsed;
+        }
+        if(!/\.xlsx?$/i.test(file.name))throw new Error('CAP Word veya Excel dosyası seçin.');
+        return capWorkbookRows(XLSX.read(await file.arrayBuffer(),{type:'array'}),file.name);
+    }
+
+    function capArchiveRows(target) {
+        return rawData.filter(row=>row.sourceFile===target.name&&window.CapCurrentSource.sourceDate(row)===target.date);
+    }
+    function capArchiveSignature(rows) {
+        const fields=['pq','step','action','office','estDate','progress','evidenceReference'];
+        return JSON.stringify(rows.map(row=>fields.map(field=>String(row[field]??'').replace(/\s+/g,' ').trim())).map(row=>JSON.stringify(row)).sort());
+    }
+    function beginCapArchiveRepair(name,date) {
+        if(capImportBusy)return;
+        if(!window.requireAccessPermission('system.write')||!window.requireAccessPermission('documents.write'))return;
+        capArchiveTarget={name,date};
+        const input=document.getElementById('capArchiveInput');input.value='';input.click();
+    }
+    async function repairCapSourceArchive(event) {
+        const file=event.target.files?.[0],target=capArchiveTarget;
+        event.target.value='';capArchiveTarget=null;
+        if(capImportBusy||!file||!target)return;
+        const uid=firebase.auth().currentUser?.uid;
+        if(!uid||!window.requireAccessPermission('system.write')||!window.requireAccessPermission('documents.write'))return;
+        const status=document.getElementById('capArchiveStatus');status.textContent='';
+        capImportBusy=true;showLoading('CAP kaynak arşivi tamamlanıyor...');
+        try {
+            if(file.name!==target.name)throw new Error(`Bu kaynak için ${target.name} adlı özgün dosyayı seçin.`);
+            const rows=capArchiveRows(target);
+            if(!rows.length)throw new Error('CAP kaynağı artık mevcut değil.');
+            const signature=capArchiveSignature(rows);
+            const hash=await window.ICADriveDocuments.checksumFile(file);
+            if(!hash)throw new Error('Dosyanın parmak izi hesaplanamadı.');
+            const hashes=new Set(rows.map(row=>row.sourceFileSha256).filter(Boolean));
+            if(hashes.size>1||hashes.size===1&&!hashes.has(hash))throw new Error('Dosya içeriği kayıtlı CAP kaynağıyla eşleşmiyor.');
+            if(!hashes.size||rows.some(row=>!row.sourceFileSha256)) {
+                const parsed=await readCapSourceFile(file);
+                if(capArchiveSignature(parsed.rows)!==signature)throw new Error('Dosyadaki CAP adımları kayıtlı kaynakla eşleşmiyor. Özgün dosyayı seçin.');
+            }
+            const areas=[...new Set(rows.map(row=>window.CapCurrentSource.areaOf(row,pqMasterData)).filter(Boolean))];
+            const doc=await window.ICADriveDocuments.archiveCapSourceDocument(file,{areas,sourceDate:target.date});
+            if(firebase.auth().currentUser?.uid!==uid||!window.hasAccessPermission('system.write'))throw new Error('Oturum veya yazma yetkisi değişti.');
+            if(systemSaveInFlight)throw new Error('Başka bir kayıt tamamlanıyor. Birkaç saniye sonra tekrar deneyin.');
+            const fresh=capArchiveRows(target);
+            if(!fresh.length||capArchiveSignature(fresh)!==signature||fresh.some(row=>row.sourceFileSha256&&row.sourceFileSha256!==hash))throw new Error('CAP kaynağı işlem sırasında değişti. Kaynağı kontrol edip tekrar deneyin.');
+            const before=new Map(fresh.map(row=>[row,{...row}])),pending=systemSavePending;
+            fresh.forEach(row=>Object.assign(row,{sourceDocumentRegistryId:doc.id,sourceFileSha256:hash,sourceFileSize:file.size}));
+            if(!await flushPendingSystemSave(false)) {
+                // Undo only archive fields, preserving edits made while the save was pending.
+                for(const [row,prior] of before)for(const key of ['sourceDocumentRegistryId','sourceFileSha256','sourceFileSize']) {
+                    if(prior[key]===undefined)delete row[key];else row[key]=prior[key];
+                }
+                systemSavePending=pending;
+                if(pending)saveToLocalStorage();
+                updateSystemConnectionBadge();
+                throw new Error('Drive arşivi hazır, CAP bağlantısı Firebase’e kaydedilemedi. Tekrar deneyin.');
+            }
+            status.textContent=`${target.name} · ${target.date||'Tarihsiz kaynak'} Drive arşivine bağlandı.`;
+        } catch(err) {status.textContent=err.message||String(err);}
+        finally {capImportBusy=false;hideLoading();renderFileList();}
+    }
+
     async function prepareCapImport(event) {
         const input = event.target, files = Array.from(input.files || []);
         input.value = '';
@@ -1846,22 +1923,11 @@ const I18N = {
             for (const file of files) {
                 try {
                     if (capImportPlan.some(x=>x.file.name===file.name)) throw new Error('Aynı adlı dosya bir kez seçilebilir.');
-                    let parsed;
-                    if (/\.docx$/i.test(file.name)) {
-                        const zip = await JSZip.loadAsync(file);
-                        const doc = zip.file('word/document.xml');
-                        if (!doc) throw new Error('Word belge içeriği bulunamadı.');
-                        parsed = {rows:[],master:{}};
-                        const xml = new DOMParser().parseFromString(await doc.async('string'),'text/xml');
-                        if (xml.querySelector('parsererror')) throw new Error('Word belge içeriği okunamadı.');
-                        await parseDocxCapTables(xml,file.name,parsed);
-                        if (!parsed.rows.length) throw new Error('PQ veya CAP adımı bulunamadı.');
-                    } else {
-                        parsed = capWorkbookRows(XLSX.read(await file.arrayBuffer(),{type:'array'}),file.name);
-                    }
+                    const parsed=await readCapSourceFile(file);
+                    const checksum=await window.ICADriveDocuments.checksumFile(file);
                     const areas = [...new Set(parsed.rows.map(row=>window.CapCurrentSource.areaOf(row,parsed.master)).filter(Boolean))].sort(sortAreas);
                     if(!areas.length)throw new Error('Denetim alanı belirlenemedi.');
-                    capImportPlan.push({...parsed,file,areas,date:window.CapCurrentSource.sourceDate({sourceFile:file.name})});
+                    capImportPlan.push({...parsed,file,areas,checksum,date:window.CapCurrentSource.sourceDate({sourceFile:file.name})});
                 } catch (err) { errors.push(`${file.name}: ${err.message}`); }
             }
         } finally {
@@ -1924,7 +1990,7 @@ const I18N = {
                         pqMasterData[pq] = {...existing,...capMetadata,alan:existing.alan||metadata.alan,ce:existing.ce||metadata.ce||'',soru:existing.soru||metadata.soru||''};
                     }
                     for (const r of entry.rows) {
-                        rawData.push({...r,sourceReportDate:entry.date,note:oldNotes.get(`${r.pq}|${r.step}`)||'',...(entry.documentId?{sourceDocumentRegistryId:entry.documentId}:{})});
+                        rawData.push({...r,sourceReportDate:entry.date,sourceFileSha256:entry.checksum||'',sourceFileSize:entry.file.size,note:oldNotes.get(`${r.pq}|${r.step}`)||'',...(entry.documentId?{sourceDocumentRegistryId:entry.documentId}:{})});
                     }
                     loadedFiles.add(entry.file.name);
                 }
@@ -1949,6 +2015,7 @@ const I18N = {
     };
 
     document.getElementById('docxInput').addEventListener('change', prepareCapImport);
+    document.getElementById('capArchiveInput').addEventListener('change', repairCapSourceArchive);
 
     // PQ EK BİLGİ / TR-FALLBACK EXCEL OKUMASI
     document.getElementById('excelInput').addEventListener('change', async (e) => {
@@ -8600,8 +8667,8 @@ const I18N = {
         const visit=getLatestDashboardIcaoVisitSummary();
         const result={release:APP_RELEASE.label,verificationTypeSample:null,officialVisit:visit?{name:visit.visit.visitName||visit.visit.icaoVisitType,scope:visit.scopeCount,satisfactory:visit.satisfactory,notSatisfactory:visit.notSatisfactory,followUp:visit.followUp,notEvaluated:visit.notEvaluated,draftEi:visit.impact?visit.impact.newPct:null,newSat:visit.impact?visit.impact.newSat:null,total:visit.impact?visit.impact.total:null}:null,pendingNoticeUsesVisit:!!visit};
         try{const first=Object.keys(pqMasterData||{})[0];if(first)result.verificationTypeSample={pq:first,type:getCommonVerificationType(first)};}catch(_){}
-        result.passed=APP_RELEASE.label.includes('RC1.4.28')&&(!visit||visit.scopeCount>=visit.satisfactory);
-        console.log('RC1.4.28 dashboard öz denetimi:',result);return result;
+        result.passed=APP_RELEASE.label.includes('RC1.4.29')&&(!visit||visit.scopeCount>=visit.satisfactory);
+        console.log('RC1.4.29 dashboard öz denetimi:',result);return result;
     };
 
     window.runSimulator = function() {

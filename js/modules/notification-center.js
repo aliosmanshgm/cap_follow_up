@@ -3,7 +3,7 @@
 (function(){
   'use strict';
 
-  const MODULE_VERSION='notification-center-v17';
+  const MODULE_VERSION='notification-center-v18';
   const ROOT='icao_notification_center';
   const LEVELS={critical:{label:'Kritik',rank:4,icon:'🔴'},high:{label:'Yüksek',rank:3,icon:'🟠'},medium:{label:'Orta',rank:2,icon:'🟡'},info:{label:'Bilgi',rank:1,icon:'🔵'}};
   const SOURCE_LABELS={cap:'CAP',validation:'Validasyon',visit:'Ziyaret',followup:'Ziyaret Takibi',consultation:'Danışma',integrity:'Veri Bütünlüğü',ei:'EI / OLF',manual:'Manuel',digest:'Haftalık Özet'};
@@ -68,7 +68,19 @@
     if(t.priority==='critical'||t.priority==='high')return true;
     return false;
   }
-  function taskFingerprint(t,level){return [t.status,t.priority,taskDue(t),t.timing&&t.timing.code,t.timing&&t.timing.days,level,t.owner,t.unit].map(text).join('|');}
+  function taskFingerprint(t){
+    // Automatic urgency changes with the calendar. Only an explicit priority edit changes identity.
+    return 'v2:'+JSON.stringify([t.status,t.isAuto?t.overlay?.priority||'':t.priority,taskDue(t),t.owner,t.unit].map(text));
+  }
+  function fingerprintMatches(saved,n){
+    if(!saved)return false;
+    if(saved===n.fingerprint)return true;
+    if(n.kind!=='action'||String(saved).startsWith('v2:'))return false;
+    const old=String(saved).split('|'),current=JSON.parse(n.fingerprint.slice(3));
+    if(old.length!==8)return false;
+    return old[0]===current[0]&&old[2]===current[2]&&old[6]===current[3]&&old[7]===current[4]
+      &&(n.automatic&&!current[1]||old[1]===current[1]);
+  }
   function timingText(t){const z=t.timing||{};if(z.code==='overdue')return `${z.days||0} gün gecikmiş`;if(z.code==='today')return'Bugün';if(z.code==='future')return `${z.days||0} gün kaldı`;return'Tarih yok';}
   function messageForTask(t){const bits=[SOURCE_LABELS[t.sourceType]||t.sourceType||'Görev'];if(t.area)bits.push(t.area);if(t.pq)bits.push(`PQ ${t.pq}`);bits.push(timingText(t));return bits.filter(Boolean).join(' · ');}
 
@@ -77,7 +89,7 @@
     return tasks().filter(taskRelevant).map(t=>{
       const level=severityForTask(t);if(!levelAllowed(level))return null;
       const key=`action::${safeKey(t.key)}`;
-      return {key,taskKey:t.key,kind:'action',level,title:t.title||'USOAP CMA görevi',message:messageForTask(t),description:t.description||'',sourceType:t.sourceType||'manual',area:t.area||'',pq:t.pq||'',targetDate:taskDue(t),timing:t.timing||{},status:t.status||'',fingerprint:taskFingerprint(t,level)};
+      return {key,taskKey:t.key,relatedKeys:(t.relatedTaskKeys||[]).map(alias=>`action::${safeKey(alias)}`),automatic:!!t.isAuto,kind:'action',level,title:t.title||'USOAP CMA görevi',message:messageForTask(t),description:t.description||'',sourceType:t.sourceType||'manual',area:t.area||'',pq:t.pq||'',targetDate:taskDue(t),timing:t.timing||{},status:t.status||'',fingerprint:taskFingerprint(t)};
     }).filter(Boolean);
   }
 
@@ -94,7 +106,22 @@
   }
 
   function rawNotifications(){const rows=derivedTaskNotifications(),d=digestNotification();if(d)rows.push(d);return rows;}
-  function entryState(n){const s=obj(state.states[safeKey(n.key)]||state.states[n.key]);const sameDismiss=s.dismissedFingerprint===n.fingerprint;const sameRead=s.readFingerprint===n.fingerprint;const sameSnooze=s.snoozeFingerprint===n.fingerprint;const snoozeUntil=s.snoozeUntil?new Date(s.snoozeUntil):null;const snoozed=!!(sameSnooze&&snoozeUntil&&!Number.isNaN(snoozeUntil.getTime())&&snoozeUntil>new Date());return{...s,dismissed:sameDismiss,read:sameRead,snoozed};}
+  function entryState(n){
+    const own=obj(state.states[safeKey(n.key)]||state.states[n.key]);
+    const inherited=own.aliasesResolved?[]:(n.relatedKeys||[]).map(key=>obj(state.states[safeKey(key)]||state.states[key]));
+    inherited.sort((a,b)=>text(a.updatedAt).localeCompare(text(b.updatedAt)));
+    const s=Object.assign({},...inherited,own);
+    const snoozeUntil=s.snoozeUntil?new Date(s.snoozeUntil):null;
+    return {...s,dismissed:fingerprintMatches(s.dismissedFingerprint,n),read:fingerprintMatches(s.readFingerprint,n),
+      snoozed:!!(fingerprintMatches(s.snoozeFingerprint,n)&&snoozeUntil&&!Number.isNaN(snoozeUntil.getTime())&&snoozeUntil>new Date())};
+  }
+  function preservedState(n){
+    const s=n.uiState;
+    return {aliasesResolved:true,readFingerprint:s.read?n.fingerprint:null,readAt:s.readAt||null,
+      dismissedFingerprint:s.dismissed?n.fingerprint:null,dismissedAt:s.dismissedAt||null,
+      snoozeFingerprint:s.snoozed?n.fingerprint:null,snoozeUntil:s.snoozed?s.snoozeUntil:null,
+      lastBrowserFingerprint:fingerprintMatches(s.lastBrowserFingerprint,n)?n.fingerprint:null,lastBrowserAt:s.lastBrowserAt||null};
+  }
   function enrichedNotifications(){return rawNotifications().map(n=>({...n,uiState:entryState(n)})).sort((a,b)=>{
     const ad=a.uiState.dismissed?3:a.uiState.snoozed?2:a.uiState.read?1:0,bd=b.uiState.dismissed?3:b.uiState.snoozed?2:b.uiState.read?1:0;if(ad!==bd)return ad-bd;
     const lr=levelRank(b.level)-levelRank(a.level);if(lr)return lr;
@@ -122,11 +149,11 @@
 
   async function userUpdate(path,payload){const d=db(),u=auth()&&auth().currentUser;if(!d||!u)throw new Error('Yetkili giriş gereklidir.');return d.ref(`${ROOT}/users/${u.uid}/${path}`).update(payload);}
   function findNotification(key){return enrichedNotifications().find(n=>n.key===key)||null;}
-  async function markRead(key){const n=findNotification(key);if(!n)return;try{await userUpdate(`states/${safeKey(key)}`,{readFingerprint:n.fingerprint,readAt:nowIso(),updatedAt:nowIso(),updatedBy:actor()});}catch(e){alert('Bildirim güncellenemedi: '+(e.message||e));}}
-  async function snooze(key,days){const n=findNotification(key);if(!n)return;const until=new Date();until.setDate(until.getDate()+Math.max(1,Number(days)||1));try{await userUpdate(`states/${safeKey(key)}`,{snoozeFingerprint:n.fingerprint,snoozeUntil:until.toISOString(),readFingerprint:n.fingerprint,readAt:nowIso(),updatedAt:nowIso(),updatedBy:actor()});}catch(e){alert('Bildirim ertelenemedi: '+(e.message||e));}}
-  async function dismiss(key){const n=findNotification(key);if(!n)return;try{await userUpdate(`states/${safeKey(key)}`,{dismissedFingerprint:n.fingerprint,dismissedAt:nowIso(),readFingerprint:n.fingerprint,readAt:nowIso(),snoozeFingerprint:null,snoozeUntil:null,updatedAt:nowIso(),updatedBy:actor()});}catch(e){alert('Bildirim kapatılamadı: '+(e.message||e));}}
-  async function restore(key){try{await userUpdate(`states/${safeKey(key)}`,{dismissedFingerprint:null,dismissedAt:null,snoozeFingerprint:null,snoozeUntil:null,updatedAt:nowIso(),updatedBy:actor()});}catch(e){alert('Bildirim geri getirilemedi: '+(e.message||e));}}
-  async function markAllRead(){const rows=enrichedNotifications().filter(n=>!n.uiState.dismissed&&!n.uiState.snoozed&&!n.uiState.read);if(!rows.length)return;const updates={},ts=nowIso(),who=actor();rows.forEach(n=>{const k=`states/${safeKey(n.key)}`;updates[`${k}/readFingerprint`]=n.fingerprint;updates[`${k}/readAt`]=ts;updates[`${k}/updatedAt`]=ts;updates[`${k}/updatedBy`]=who;});const d=db(),u=auth()&&auth().currentUser;if(!d||!u)return alert('Yetkili giriş gereklidir.');try{await d.ref(`${ROOT}/users/${u.uid}`).update(updates);}catch(e){alert('Bildirimler güncellenemedi: '+(e.message||e));}}
+  async function markRead(key){const n=findNotification(key);if(!n)return;try{await userUpdate(`states/${safeKey(key)}`,{...preservedState(n),readFingerprint:n.fingerprint,readAt:nowIso(),updatedAt:nowIso(),updatedBy:actor()});}catch(e){alert('Bildirim güncellenemedi: '+(e.message||e));}}
+  async function snooze(key,days){const n=findNotification(key);if(!n)return;const until=new Date();until.setDate(until.getDate()+Math.max(1,Number(days)||1));try{await userUpdate(`states/${safeKey(key)}`,{...preservedState(n),snoozeFingerprint:n.fingerprint,snoozeUntil:until.toISOString(),readFingerprint:n.fingerprint,readAt:nowIso(),updatedAt:nowIso(),updatedBy:actor()});}catch(e){alert('Bildirim ertelenemedi: '+(e.message||e));}}
+  async function dismiss(key){const n=findNotification(key);if(!n)return;try{await userUpdate(`states/${safeKey(key)}`,{...preservedState(n),dismissedFingerprint:n.fingerprint,dismissedAt:nowIso(),readFingerprint:n.fingerprint,readAt:nowIso(),snoozeFingerprint:null,snoozeUntil:null,updatedAt:nowIso(),updatedBy:actor()});}catch(e){alert('Bildirim kapatılamadı: '+(e.message||e));}}
+  async function restore(key){const n=findNotification(key);if(!n)return;try{await userUpdate(`states/${safeKey(key)}`,{...preservedState(n),dismissedFingerprint:null,dismissedAt:null,snoozeFingerprint:null,snoozeUntil:null,updatedAt:nowIso(),updatedBy:actor()});}catch(e){alert('Bildirim geri getirilemedi: '+(e.message||e));}}
+  async function markAllRead(){const rows=enrichedNotifications().filter(n=>!n.uiState.dismissed&&!n.uiState.snoozed&&!n.uiState.read);if(!rows.length)return;const updates={},ts=nowIso(),who=actor();rows.forEach(n=>{const k=`states/${safeKey(n.key)}`;for(const [field,value] of Object.entries(preservedState(n)))updates[`${k}/${field}`]=value;updates[`${k}/readFingerprint`]=n.fingerprint;updates[`${k}/readAt`]=ts;updates[`${k}/updatedAt`]=ts;updates[`${k}/updatedBy`]=who;});const d=db(),u=auth()&&auth().currentUser;if(!d||!u)return alert('Yetkili giriş gereklidir.');try{await d.ref(`${ROOT}/users/${u.uid}`).update(updates);}catch(e){alert('Bildirimler güncellenemedi: '+(e.message||e));}}
 
   function setQuickView(view){state.quickView=view||'active';render();}
   function clearFilters(){['notificationLevelFilter','notificationSourceFilter'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='all';});const q=document.getElementById('notificationSearch');if(q)q.value='';state.quickView='active';render();}
@@ -134,7 +161,7 @@
 
   async function requestBrowserPermission(){if(typeof Notification==='undefined')return alert('Bu tarayıcı sistem bildirimi özelliğini desteklemiyor.');try{const permission=await Notification.requestPermission();const box=document.getElementById('notificationBrowserEnabled');if(box)box.checked=permission==='granted';if(permission==='granted'){new Notification('USOAP CMA Bildirim Merkezi',{body:'Tarayıcı bildirimleri etkinleştirildi.',tag:'usoap-notification-test'});if(typeof window.showAppRuntimeToast==='function')window.showAppRuntimeToast('Tarayıcı bildirim izni verildi.','success');}else alert('Tarayıcı bildirim izni verilmedi. Tarayıcı site ayarlarından daha sonra değiştirebilirsiniz.');render();}catch(e){alert('Bildirim izni alınamadı: '+(e.message||e));}}
   function browserLevelAllowed(level){return levelRank(level)>=levelRank(state.settings.browserMinLevel||'high');}
-  async function maybeBrowserNotify(rows){if(!state.settings.browserEnabled||typeof Notification==='undefined'||Notification.permission!=='granted')return;const candidates=rows.filter(n=>!n.uiState.dismissed&&!n.uiState.snoozed&&!n.uiState.read&&browserLevelAllowed(n.level)).filter(n=>{const s=n.uiState;return s.lastBrowserFingerprint!==n.fingerprint&&!state.browserShown.has(`${n.key}|${n.fingerprint}`);}).slice(0,3);if(!candidates.length)return;const d=db(),u=auth()&&auth().currentUser,updates={};candidates.forEach(n=>{try{const nt=new Notification(`USOAP CMA · ${LEVELS[n.level]?.label||'Bildirim'}`,{body:n.title,tag:`usoap-${safeKey(n.key)}`,renotify:false});nt.onclick=()=>{window.focus();openSource(n.key);};}catch(_){}state.browserShown.add(`${n.key}|${n.fingerprint}`);if(u){const base=`states/${safeKey(n.key)}`;updates[`${base}/lastBrowserFingerprint`]=n.fingerprint;updates[`${base}/lastBrowserAt`]=nowIso();}});if(d&&u&&Object.keys(updates).length){try{await d.ref(`${ROOT}/users/${u.uid}`).update(updates);}catch(_){}}}
+  async function maybeBrowserNotify(rows){if(!state.settings.browserEnabled||typeof Notification==='undefined'||Notification.permission!=='granted')return;const candidates=rows.filter(n=>!n.uiState.dismissed&&!n.uiState.snoozed&&!n.uiState.read&&browserLevelAllowed(n.level)).filter(n=>{const s=n.uiState;return !fingerprintMatches(s.lastBrowserFingerprint,n)&&!state.browserShown.has(`${n.key}|${n.fingerprint}`);}).slice(0,3);if(!candidates.length)return;const d=db(),u=auth()&&auth().currentUser,updates={};candidates.forEach(n=>{try{const nt=new Notification(`USOAP CMA · ${LEVELS[n.level]?.label||'Bildirim'}`,{body:n.title,tag:`usoap-${safeKey(n.key)}`,renotify:false});nt.onclick=()=>{window.focus();openSource(n.key);};}catch(_){}state.browserShown.add(`${n.key}|${n.fingerprint}`);if(u){const base=`states/${safeKey(n.key)}`;for(const [field,value] of Object.entries(preservedState(n)))updates[`${base}/${field}`]=value;updates[`${base}/lastBrowserFingerprint`]=n.fingerprint;updates[`${base}/lastBrowserAt`]=nowIso();}});if(d&&u&&Object.keys(updates).length){try{await d.ref(`${ROOT}/users/${u.uid}`).update(updates);}catch(_){}}}
 
   async function openSource(key){const n=findNotification(key);if(!n)return;if(!n.uiState.read)markRead(key);if(n.kind==='digest'){state.digestVisible=true;switchTabSafe('notifications');renderDigest();return;}if(n.taskKey&&typeof window.openActionSource==='function')window.openActionSource(n.taskKey);else switchTabSafe('actions');}
   function switchTabSafe(tab){if(typeof window.switchTab==='function')window.switchTab(tab);}

@@ -43,11 +43,12 @@
   const overrideFor=key=>obj(state.overrides[safeKey(key)]||state.overrides[key]);
   function autoTask(base, relatedKeys=[]){
     const key=autoKey(base.sourceType,base.sourceId);
+    relatedKeys=[...new Set([...(base.relatedTaskKeys||[]),...relatedKeys])].filter(alias=>alias!==key);
     const overlay=Object.assign({},...relatedKeys.map(overrideFor),overrideFor(key));
     let status=overlay.status||base.defaultStatus||'new';
     // Kaynak hâlâ otomatik görev üretiyorsa kullanıcı tarafından "tamamlandı" işaretlenmesi kaynağı kapatmış sayılmaz.
     if(status==='completed')status='verification';
-    return {...base,key,isAuto:true,status,priority:priorityOf(overlay.priority||base.priority),owner:text(overlay.owner||base.owner),unit:text(overlay.unit||base.unit),targetDate:text(overlay.targetDate||base.targetDate),followUpDate:text(overlay.followUpDate||base.followUpDate),notes:text(overlay.notes||base.notes),updatedAt:overlay.updatedAt||base.updatedAt||'',overlay};
+    return {...base,key,relatedTaskKeys:relatedKeys,isAuto:true,status,priority:priorityOf(overlay.priority||base.priority),owner:text(overlay.owner||base.owner),unit:text(overlay.unit||base.unit),targetDate:text(overlay.targetDate||base.targetDate),followUpDate:text(overlay.followUpDate||base.followUpDate),notes:text(overlay.notes||base.notes),updatedAt:overlay.updatedAt||base.updatedAt||'',overlay};
   }
 
   function buildCapTasks(){
