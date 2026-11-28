@@ -112,6 +112,41 @@
     window.getVisitScopeWorkingPqs=function(visit){const index=visitCurrentIndex(visit);return getVisitScopeStoredPqs(visit).map(p=>resolveVisitPqCurrent(p,index));};
     window.getVisitScopeWorkingSteps=function(visit){const index=visitCurrentIndex(visit);return getVisitScopeStoredSteps(visit).map(s=>resolveVisitStepCurrent(s,index));};
 
+    window.buildVisitReportScope = function(visit, mode, options = {}) {
+        const storedPqs = getVisitScopeStoredPqs(visit);
+        const storedSteps = getVisitScopeStoredSteps(visit);
+        const current = mode === 'current';
+        const savedLabel = 'Kaydedilmiş ziyaret kapsamı';
+        const label = current ? 'Güncel kaynakla karşılaştırma' : savedLabel;
+        const date = visit?.scope?.updatedAt || '';
+        const tag = (row, source) => ({...row, reportSource:source});
+        if (!current || !visit) return {
+            mode:current?'current':'saved', label, date,
+            pqs:storedPqs.map(row=>tag(row,savedLabel)),
+            steps:storedSteps.map(row=>tag(row,savedLabel))
+        };
+
+        const index = visitCurrentIndex(visit);
+        const now = new Date().toISOString();
+        const withSource = row => tag(row,
+            row.sourceState === 'catalog' ? 'Kaydedilmiş PQ sürümü' :
+            row.sourceState === 'unavailable' || row.sourceState === 'removed' ? 'Kayıtlı değer · güncel eşleşme yok' :
+            'Güncel kaynak');
+        const pqs = storedPqs.map(row=>withSource(resolveVisitPqCurrent(row,index)));
+        const steps = storedSteps.map(row=>withSource(resolveVisitStepCurrent(row,index)));
+        if (!options.includeCurrentPqSteps) return {mode:'current',label,date,pqs,steps};
+
+        const recorded = new Map(steps.map(row=>[visitScopeStableStepKey(row),row]));
+        for (const {pq} of storedPqs) {
+            const candidate = index.pqMap.get(String(pq));
+            for (const row of candidate?.actionItems || []) {
+                const step = currentStepSnapshot(candidate,row,now);
+                if (!recorded.has(step.key)) recorded.set(step.key,tag(step,'Güncel CAP · kayıtlı kapsam dışında'));
+            }
+        }
+        return {mode:'current',label,date,pqs,steps:[...recorded.values()]};
+    };
+
     window.buildVisitScopeSourceSyncAnalysis=function(visit){
         if(!visit)return null;const index=visitCurrentIndex(visit),pqs=getVisitScopeStoredPqs(visit).map(p=>resolveVisitPqCurrent(p,index)),steps=getVisitScopeStoredSteps(visit).map(s=>resolveVisitStepCurrent(s,index));
         const selectedPqs=new Set(pqs.map(p=>String(p.pq||''))),storedStepKeys=new Set(steps.map(s=>visitScopeStableStepKey(s)));
@@ -194,12 +229,6 @@
         return {targetType:'visit',targetLabel:'Ziyaret geneli',pq:'',step:'',stepKey:''};
     };
     window.editVisitPreparationRecord=function(id){const record=getVisitPreparationRecords(getVisitScopeRecord()).find(r=>r.id===id);if(!record)return;const set=(field,val)=>{const el=document.getElementById(field);if(el)el.value=val||'';};set('visitPrepRecordId',record.id);set('visitPrepQuestions',record.questions);set('visitPrepEvidence',record.evidenceRequests);set('visitPrepAuthorities',record.personsAuthorities);set('visitPrepVerification',record.verificationPoints);set('visitPrepAssessment',record.preliminaryAssessment);set('visitPrepRisks',record.risks);set('visitPrepNotes',record.notes);renderVisitPreparationTargetOptions();const target=document.getElementById('visitPrepTarget');if(target){if(record.targetType==='pq')target.value='pq::'+record.pq;else if(record.targetType==='step')target.value='step::'+encodeURIComponent(visitScopeStableStepKey(record));else target.value='visit';}};
-
-    window.buildVisitScopeExportBundle=function(){const visit=getVisitScopeRecord();if(!visit)return null;return {visit,scope:{...(visit.scope||{}),pqs:getVisitScopeWorkingPqs(visit),steps:getVisitScopeWorkingSteps(visit)},historicalScope:visit.scope||{},general:((visit.preparation||{}).general)||{},records:getVisitPreparationRecords(visit)};};
-    window.buildVisitScopePqExportRows=function(bundle){return visitArrayValue((bundle.scope||{}).pqs).map(x=>({'PQ':x.pq||'','Denetim Alanı':x.area||'','CE':x.ce||'','PQ Sorumlusu':x.responsible||'','Doğrulama Türü':x.verificationType||'','Standart Durum':x.statusLabel||'','Kaynak Eşleşme Durumu':x.sourceStateLabel||x.sourceState||'','Değişen Alanlar':visitArrayValue(x.sourceChanges).map(c=>c.label).join(', '),'PQ Sorusu (ENG)':fullTextForExcel(x.question||''),'PQ Sorusu (TR)':fullTextForExcel(x.questionTr||(pqMasterData[x.pq]||{}).soruTr||''),'ICAO Bulgusu (ENG)':fullTextForExcel(x.finding||''),'ICAO Bulgusu (TR)':fullTextForExcel(x.findingTr||(pqMasterData[x.pq]||{}).bulguTr||''),'İncelenecek Kanıtlar':fullTextForExcel(x.reviewEvidence||''),'Kaynak Rapor Tarihi':x.sourceReportDate||'','Anlık Görüntü Tarihi':x.snapshotAt||''}));};
-    window.buildVisitScopeStepExportRows=function(bundle){return visitArrayValue((bundle.scope||{}).steps).map(x=>({'PQ':x.pq||'','Step':x.step||'','CAP Eylemi':fullTextForExcel(x.action||''),'Sorumlu Ofis':x.office||'','EVIDENCE REFERENCE':fullTextForExcel(x.evidenceReference||''),'Hedef Tarih':x.estDate||'','İlerleme':x.progress||'','Standart Durum':x.statusLabel||'','Kaynak Eşleşme Durumu':x.sourceStateLabel||x.sourceState||'','Değişen Alanlar':visitArrayValue(x.sourceChanges).map(c=>c.label).join(', '),'Önceki CAP Metni':fullTextForExcel((((x.storedSnapshot||{}).action)||'')),'Önceki Hedef Tarih':((x.storedSnapshot||{}).estDate)||'','Gecikme Günü':x.delayDays||0,'Kaynak Dosya':x.sourceFile||'','Kaynak Rapor Tarihi':x.sourceReportDate||'','Anlık Görüntü Tarihi':x.snapshotAt||''}));};
-    window.visitReportGetScopePqs=function(visits){return (visits||[]).flatMap(v=>getVisitScopeWorkingPqs(v).map(p=>({...p,visitId:v.id,visitName:v.visitName||'Adsız ziyaret',visitAreas:visitArrayValue(v.areas),visitUnits:getVisitUnits(v)})));};
-    window.visitReportGetScopeSteps=function(visits){return (visits||[]).flatMap(v=>getVisitScopeWorkingSteps(v).map(s=>({...s,visitId:v.id,visitName:v.visitName||'Adsız ziyaret',visitAreas:visitArrayValue(v.areas),visitUnits:getVisitUnits(v)})));};
 
     window.runVisitCurrentSourceSyncSelfCheck=function(){const visit=getVisitScopeRecord()||getVisitWorkspaceVisit()||getVisitRecords()[0]||null,a=visit?buildVisitScopeSourceSyncAnalysis(visit):null;const result={passed:typeof syncVisitScopeWithCurrentSource==='function'&&typeof getVisitScopeWorkingSteps==='function'&&!!document.getElementById('visitScopeSourceSyncPanel')&&!!document.getElementById('visitWorkspaceCurrentSourceContext'),visit:visit&&visit.visitName||null,sourceAvailable:!!(a&&a.sourceAvailable),changed:a?(a.changedPqs.length+a.changedSteps.length):0,removed:a?(a.removedPqs.length+a.removedSteps.length):0,newSteps:a?a.newSteps.length:0};console.log('Ziyaret güncel kaynak senkronizasyon kontrolü:',result);return result;};
 })();

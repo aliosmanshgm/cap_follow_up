@@ -63,6 +63,12 @@
         blocks.push({kind:'paragraph',text:str(r['İtiraz / Yorum Notu'])||'—',role:'objectionNote',pq:str(r.PQ)});
       });
     }
+    const steps=input.stepRows||[];
+    if(input.mode==='detailed'&&steps.length){
+      blocks.push({kind:'heading',text:'CAP adımları ve kaynakları',pageBreak:true},
+        {kind:'table',key:'steps',headers:['PQ','Adım','Kapsam kaynağı','CAP eylemi','Kanıt referansı'],weights:[.65,.55,1.65,2.75,2.2],
+          rows:steps.map(s=>[s.PQ,s.Step||'—',[s['Kapsam Kaynağı'],s['Kaynak Tarihi'],s['Kaynak Dosya']].filter(Boolean).join('\n'),s['Planlanan Eylem']||'—',s['EVIDENCE REFERENCE']||'—'])});
+    }
     if(input.mode==='screen'&&rows.length){blocks.push({kind:'heading',text:'PQ / CAP validasyon sonuçları',pageBreak:true});
       rows.forEach((r,i)=>{blocks.push({kind:'heading',level:3,text:`PQ ${r.PQ} — ${r.Alan}`,pageBreak:i>0});
         const fields=[['PQ Question (ENG)','PQ Sorusu (ENG)'],['PQ Sorusu (TR)','PQ Sorusu (TR)'],['Finding (ENG)','Bulgu (ENG)'],['Bulgu (TR)','Bulgu (TR)'],['Kanıt','ICAO’ya Sunulan Kanıt / Uygulama Kanıtı'],['ICAO görüşü','ICAO Görüşü / Ziyaret Notu'],['Ek kanıt talebi','Ek Kanıt / Açıklama Talebi'],['İç not','İç Not'],['CAP adımları','CAP Step’leri (Bilgi Amaçlı)']];

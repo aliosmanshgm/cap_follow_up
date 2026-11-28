@@ -13,7 +13,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.10/pdfmake.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.10/vfs_fonts.js"></script>
-    <link rel="stylesheet" href="css/app.css?v=20261127-v1.0-rc1.4.26">
+    <link rel="stylesheet" href="css/app.css?v=20261127-v1.0-rc1.4.27">
 </head>
 <body>
 
@@ -145,7 +145,7 @@
                 <button onclick="toggleFiltersPanel()" class="btn-outline header-primary-action">🔎 Filtreler</button>
                 <button type="button" id="activeScreenPdfBtn" onclick="exportPDF()" style="background:#dc2626;" title="Aktif ekranı PDF olarak dışa aktar">📄 Ekran PDF</button>
                 <button type="button" id="activeScreenExcelBtn" onclick="exportExcel()" style="background:#059669;" title="Aktif ekranı Excel olarak dışa aktar">📊 Ekran Excel</button>
-                <button type="button" id="appReleaseBadge" class="system-connection-badge ok release-badge" onclick="openSystemHealthModal()" title="Release Candidate sistem kontrolünü aç">RC1.4.26 · v1.0</button>
+                <button type="button" id="appReleaseBadge" class="system-connection-badge ok release-badge" onclick="openSystemHealthModal()" title="Release Candidate sistem kontrolünü aç">RC1.4.27 · v1.0</button>
                 <button type="button" id="systemConnectionBadge" class="system-connection-badge checking" onclick="openSystemHealthModal()" title="Sistem bağlantı ve kayıt durumunu görüntüle">⚪ Kontrol ediliyor</button>
                 <div class="more-actions-wrap">
                     <button class="btn-outline" onclick="toggleMoreActions(event)">⚙️ Diğer <span style="font-size:10px;">▼</span></button>
@@ -1057,6 +1057,7 @@
 
                 <div class="visit-report-toolbar">
                     <div><label>Rapor türü</label><select id="visitReportType" onchange="setVisitReportType(this.value)"></select></div>
+                    <div><label for="visitReportSource">Rapor kapsamı kaynağı</label><select id="visitReportSource" onchange="renderVisitReportsPreview()"><option value="saved">Kaydedilmiş ziyaret kapsamı</option><option value="current">Güncel kaynakla karşılaştırma</option></select></div>
                     <div><label>Denetim alanı</label><select id="visitReportAreaFilter" onchange="renderVisitReportsPreview()"><option value="all">Tüm alanlar</option></select></div>
                     <div><label>Ziyaret durumu</label><select id="visitReportStatusFilter" onchange="renderVisitReportsPreview()"><option value="all">Tüm durumlar</option></select></div>
                     <div><label>Arama</label><input id="visitReportSearch" type="text" placeholder="Ziyaret, birim, PQ..." oninput="renderVisitReportsPreview()"></div>
@@ -1738,7 +1739,7 @@
                 <div class="icao-visit-header">
                     <div>
                         <h3>🌐 ICAO Resmî Ziyareti / ICVM</h3>
-                        <p>ICAO validasyon ziyaretlerinde değerlendirme PQ/CAP seviyesinde yürütülür. CAP Step'leri, CAP'in uygulanma sürecini göstermek üzere yalnızca bilgi amaçlı sunulur; Step bazında ayrı ICAO kabul sonucu tutulmaz. EI etkisi yalnızca ilgili PQ/CAP için “CAP Kapatıldı / Validated” sonucu kaydedildiğinde geçici olarak hesaplanır.</p>
+                        <p>ICAO sonuçları PQ bazında kaydedilir. Çalışma ekranında güncel CAP adımları bilgi amaçlı gösterilir. Raporlarda aşağıdaki kapsam kaynağı kullanılır.</p>
                     </div>
                     <div class="icao-visit-actions">
                         <button type="button" class="btn-outline" onclick="renderIcaoOfficialVisitModule(true)">🔄 Yenile</button>
@@ -1749,6 +1750,7 @@
                     </div>
                 </div>
                 <div class="icao-visit-selectbar">
+                    <div><label for="icaoVisitReportSource">Rapor kapsamı kaynağı</label><select id="icaoVisitReportSource"><option value="saved">Kaydedilmiş ziyaret kapsamı</option><option value="current">Güncel kaynakla karşılaştırma</option></select></div>
                     <div><button type="button" class="btn-outline" onclick="openSelectedIcaoVisitScope()">🗂️ Kapsamı Aç</button></div>
                 </div>
                 <div id="icaoOfficialVisitNote" class="visit-sync-note">ICAO resmî ziyaret kaydı seçiniz.</div>
@@ -1844,6 +1846,7 @@
                 </div>
 
                 <div class="visit-scope-selectbar">
+                    <div><label for="visitScopeReportSource">Rapor kapsamı kaynağı</label><select id="visitScopeReportSource"><option value="saved">Kaydedilmiş ziyaret kapsamı</option><option value="current">Güncel kaynakla karşılaştırma</option></select></div>
                     <div><label for="visitScopeDueDate">Projeksiyon / kapsam tarihi</label><input id="visitScopeDueDate" type="date" onchange="renderVisitScopeCandidates()"></div>
                 </div>
                 <div id="visitScopeSyncNote" class="visit-sync-note">Kapsam çalışması için bir ziyaret seçiniz.</div>
@@ -2617,31 +2620,31 @@
 </div>
 
 
-<script src="js/services/cap-current-source.js?v=20261127-v1.0-rc1.4.26"></script>
-<script src="js/services/visit-outcomes.js?v=20261127-v1.0-rc1.4.26"></script>
-<script src="js/app.js?v=20261127-v1.0-rc1.4.26"></script>
-<script src="js/modules/access-control.js?v=20261127-v1.0-rc1.4.26"></script>
-<script src="js/modules/visit-sync.js?v=20261127-v1.0-rc1.4.26"></script>
-<script src="js/modules/visit-hub.js?v=20261127-v1.0-rc1.4.26"></script>
-<script src="js/modules/state-compliance.js?v=20261127-v1.0-rc1.4.26"></script>
-<script src="js/modules/assessment-events.js?v=20261127-v1.0-rc1.4.26"></script>
-<script src="js/modules/official-ei-management.js?v=20261127-v1.0-rc1.4.26"></script>
-<script src="js/modules/official-ei-automation.js?v=20261127-v1.0-rc1.4.26"></script>
-<script src="js/parsers/pq-docx-parser.js?v=20261127-v1.0-rc1.4.26"></script>
-<script src="js/modules/pq-linkage.js?v=20261127-v1.0-rc1.4.26"></script>
-<script src="js/modules/validation-readiness.js?v=20261127-v1.0-rc1.4.26"></script>
-<script src="js/modules/assessment-impact.js?v=20261127-v1.0-rc1.4.26"></script>
-<script src="js/modules/management-shell.js?v=20261127-v1.0-rc1.4.26"></script>
-<script src="js/modules/drive-documents.js?v=20261127-v1.0-rc1.4.26"></script>
-<script src="js/services/pq-repository.js?v=20261127-v1.0-rc1.4.26"></script>
-<script src="js/modules/pq-library.js?v=20261127-v1.0-rc1.4.26"></script>
-<script src="js/modules/responsibility-registry.js?v=20261127-v1.0-rc1.4.26"></script>
-<script src="js/modules/system-integrity.js?v=20261127-v1.0-rc1.4.26"></script>
-<script src="js/modules/action-center.js?v=20261127-v1.0-rc1.4.26"></script>
-<script src="js/modules/notification-center.js?v=20261127-v1.0-rc1.4.26"></script>
-<script src="js/modules/reporting-center.js?v=20261127-v1.0-rc1.4.26"></script>
-<script src="js/modules/dashboard-overview.js?v=20261127-v1.0-rc1.4.26"></script>
-<script src="js/services/native-docx-writer.js?v=20261127-v1.0-rc1.4.26"></script>
-<script src="js/modules/icao-visit-report.js?v=20261127-v1.0-rc1.4.26"></script>
+<script src="js/services/cap-current-source.js?v=20261127-v1.0-rc1.4.27"></script>
+<script src="js/services/visit-outcomes.js?v=20261127-v1.0-rc1.4.27"></script>
+<script src="js/app.js?v=20261127-v1.0-rc1.4.27"></script>
+<script src="js/modules/access-control.js?v=20261127-v1.0-rc1.4.27"></script>
+<script src="js/modules/visit-sync.js?v=20261127-v1.0-rc1.4.27"></script>
+<script src="js/modules/visit-hub.js?v=20261127-v1.0-rc1.4.27"></script>
+<script src="js/modules/state-compliance.js?v=20261127-v1.0-rc1.4.27"></script>
+<script src="js/modules/assessment-events.js?v=20261127-v1.0-rc1.4.27"></script>
+<script src="js/modules/official-ei-management.js?v=20261127-v1.0-rc1.4.27"></script>
+<script src="js/modules/official-ei-automation.js?v=20261127-v1.0-rc1.4.27"></script>
+<script src="js/parsers/pq-docx-parser.js?v=20261127-v1.0-rc1.4.27"></script>
+<script src="js/modules/pq-linkage.js?v=20261127-v1.0-rc1.4.27"></script>
+<script src="js/modules/validation-readiness.js?v=20261127-v1.0-rc1.4.27"></script>
+<script src="js/modules/assessment-impact.js?v=20261127-v1.0-rc1.4.27"></script>
+<script src="js/modules/management-shell.js?v=20261127-v1.0-rc1.4.27"></script>
+<script src="js/modules/drive-documents.js?v=20261127-v1.0-rc1.4.27"></script>
+<script src="js/services/pq-repository.js?v=20261127-v1.0-rc1.4.27"></script>
+<script src="js/modules/pq-library.js?v=20261127-v1.0-rc1.4.27"></script>
+<script src="js/modules/responsibility-registry.js?v=20261127-v1.0-rc1.4.27"></script>
+<script src="js/modules/system-integrity.js?v=20261127-v1.0-rc1.4.27"></script>
+<script src="js/modules/action-center.js?v=20261127-v1.0-rc1.4.27"></script>
+<script src="js/modules/notification-center.js?v=20261127-v1.0-rc1.4.27"></script>
+<script src="js/modules/reporting-center.js?v=20261127-v1.0-rc1.4.27"></script>
+<script src="js/modules/dashboard-overview.js?v=20261127-v1.0-rc1.4.27"></script>
+<script src="js/services/native-docx-writer.js?v=20261127-v1.0-rc1.4.27"></script>
+<script src="js/modules/icao-visit-report.js?v=20261127-v1.0-rc1.4.27"></script>
 </body>
 </html>

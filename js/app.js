@@ -556,7 +556,7 @@ const I18N = {
     // ================================================================
     // STABILIZASYON PAKETI 1
     // ================================================================
-    const APP_RELEASE = Object.freeze({version:'1.0.0-rc1.4.26',label:'v1.0 RC1.4.26',buildDate:'2026-11-27',baseline:'RC1.4.25 + shared visit workflow and active screen updates',cacheTag:'20261127-v1.0-rc1.4.26'});
+    const APP_RELEASE = Object.freeze({version:'1.0.0-rc1.4.27',label:'v1.0 RC1.4.27',buildDate:'2026-11-27',baseline:'RC1.4.26 + traceable saved visit scope reports',cacheTag:'20261127-v1.0-rc1.4.27'});
     const STABILIZATION_VERSION = APP_RELEASE.label;
     window.USOAP_APP_RELEASE = APP_RELEASE;
     const stabilizationState = {
@@ -749,7 +749,7 @@ const I18N = {
         add('word', 'Word okuma motoru', (typeof JSZip !== 'undefined') ? 'ok' : 'error', (typeof JSZip !== 'undefined') ? 'JSZip hazır.' : 'Word ayrıştırma kütüphanesi yüklenemedi.');
         add('charts', 'Grafik motoru', (typeof Chart !== 'undefined') ? 'ok' : 'warn', (typeof Chart !== 'undefined') ? 'Chart.js hazır.' : 'Grafik kütüphanesi yüklenemedi.');
         const assetVersionIssues = getLocalAssetVersionIssues();
-        add('release-build', 'Release / cache bütünlüğü', assetVersionIssues.length ? 'error' : 'ok', assetVersionIssues.length ? `RC1.4.26 cache etiketiyle eşleşmeyen ${assetVersionIssues.length} yerel asset: ${assetVersionIssues.slice(0,6).join(', ')}` : `${APP_RELEASE.label} · build ${APP_RELEASE.buildDate} · bütün yerel assetler ${APP_RELEASE.cacheTag}.`);
+        add('release-build', 'Release / cache bütünlüğü', assetVersionIssues.length ? 'error' : 'ok', assetVersionIssues.length ? `RC1.4.27 cache etiketiyle eşleşmeyen ${assetVersionIssues.length} yerel asset: ${assetVersionIssues.slice(0,6).join(', ')}` : `${APP_RELEASE.label} · build ${APP_RELEASE.buildDate} · bütün yerel assetler ${APP_RELEASE.cacheTag}.`);
         let storageOk=true; try{localStorage.setItem('__usoap_rc_probe','1');localStorage.removeItem('__usoap_rc_probe');}catch(_){storageOk=false;}
         add('browser-storage', 'Tarayıcı yerel depolama', storageOk ? 'ok' : 'warn', storageOk ? 'localStorage kullanılabilir.' : 'localStorage kapalı; çevrimdışı cache ve bazı tercihler kalıcı olmayabilir.');
         const originalDocMode=String(window.PQ_ORIGINAL_DOCUMENT_STORAGE_MODE||'external').toLowerCase();
@@ -3949,6 +3949,12 @@ const I18N = {
             window.refreshVisitHubSummary?.();
             return false;
         }
+        if (value !== visitWorkflowId) {
+            for (const id of ['visitScopeReportSource','visitReportSource','icaoVisitReportSource']) {
+                const field = document.getElementById(id);
+                if (field) field.value = 'saved';
+            }
+        }
         visitWorkflowId = value;
         if (tabId) return switchTab(tabId);
         renderActiveVisitScreen();
@@ -4207,7 +4213,7 @@ const I18N = {
         if(!selected||selected==='all')return scope;
         return scope.filter(p=>{
             const pq=String(p.pq||''),m=pqMasterData[pq]||{};
-            return normalizeAreaKey(p.area||m.alan||'')===selected;
+            return normalizeAreaKey(p.area||inferAreaFromPqNumber(pq)||m.alan||'')===selected;
         });
     }
     function getIcaoVisitAvailableAreas(visit){
@@ -4928,39 +4934,56 @@ const I18N = {
         const name=String((visit&&visit.visitName)||'ICAO_Resmi_Ziyareti').replace(/[^A-Za-z0-9ÇĞİÖŞÜçğıöşü_-]+/g,'_').replace(/^_+|_+$/g,'');
         return name||'ICAO_Resmi_Ziyareti';
     }
-    function buildIcaoOfficialVisitExportRowsFromPqs(visit,pqs){
-        return (pqs||[]).map(p=>{
-            const pq=String(p.pq||''),m=pqMasterData[pq]||{},r=getIcaoValidationForPq(visit,pq)||{},steps=getIcaoVisitPqSteps(visit,pq);
+    function visitReportScopeSourceText(scope) {
+        return [scope.label, scope.mode==='saved' && scope.date && formatVisitDate(scope.date)].filter(Boolean).join(' · ');
+    }
+
+    function buildIcaoVisitExportData(visit, detailed) {
+        const mode = document.getElementById('icaoVisitReportSource')?.value;
+        const scope = window.buildVisitReportScope(visit,mode,{includeCurrentPqSteps:true});
+        const visible = detailed ? getIcaoVisitAreaScopedPqs(visit) : getVisibleIcaoOfficialVisitPqs(visit);
+        const numbers = new Set(visible.map(row=>String(row.pq)));
+        const pqs = scope.pqs.filter(row=>numbers.has(String(row.pq)));
+        const stepsByPq = new Map();
+        for (const step of scope.steps) {
+            const pq = String(step.pq);
+            if (!numbers.has(pq)) continue;
+            if (!stepsByPq.has(pq)) stepsByPq.set(pq,[]);
+            stepsByPq.get(pq).push(step);
+        }
+        for (const steps of stepsByPq.values()) steps.sort((a,b)=>compareVisitPdfNumberValues(a.step,b.step));
+        return {scope, rows:buildIcaoOfficialVisitExportRowsFromPqs(visit,pqs,stepsByPq), stepRows:buildIcaoOfficialVisitStepExportRowsFromPqs(pqs,stepsByPq)};
+    }
+
+    function buildIcaoOfficialVisitExportRowsFromPqs(visit,pqs,stepsByPq){
+        const records = new Map(getIcaoValidationRecords(visit).map(row=>[String(row.pq),row]));
+        return pqs.map(p=>{
+            const pq=String(p.pq||''),r=records.get(pq)||{},steps=stepsByPq.get(pq)||[];
             const status=r.status||'not_evaluated';
             return {
                 'PQ':pq,
-                'Alan':normalizeAreaKey(p.area||m.alan||''),
-                'CE':String(p.ce||m.ce||'').trim(),
-                'Doğrulama Türü':String(p.verificationType||m.tur||'').trim(),
+                'Alan':normalizeAreaKey(p.area||inferAreaFromPqNumber(pq)),
+                'CE':String(p.ce||'').trim(),
+                'Doğrulama Türü':String(p.verificationType||'').trim(),
                 'ICAO / ICVM Sonucu':ICAO_VALIDATION_STATUSES[status]||status,
                 'Sonuç Tarihi':r.resultDate||'','ICAO Taslak PQ Sonucu':r.draftResult||'','İtiraz / Yorum Durumu':r.objectionStatus||'none','İtiraz / Yorum Tarihi':r.objectionDate||'','ICAO Nihai PQ Sonucu':r.finalResult||'','İtiraz / Yorum Notu':fullTextForExcel(r.objectionNotes||''),
-                'PQ Sorusu (ENG)':fullTextForExcel(p.question||m.soru||''),
-                'PQ Sorusu (TR)':fullTextForExcel(p.questionTr||m.soruTr||''),
-                'Bulgu (ENG)':fullTextForExcel(p.finding||m.bulgu||''),
-                'Bulgu (TR)':fullTextForExcel(p.findingTr||m.bulguTr||''),
-                'Bulgu / PQ Bilgisi':fullTextForExcel(p.finding||m.bulgu||p.question||m.soru||''),
+                'PQ Sorusu (ENG)':fullTextForExcel(p.question||''),
+                'PQ Sorusu (TR)':fullTextForExcel(p.questionTr||''),
+                'Bulgu (ENG)':fullTextForExcel(p.finding||''),
+                'Bulgu (TR)':fullTextForExcel(p.findingTr||''),
+                'Bulgu / PQ Bilgisi':fullTextForExcel(p.finding||p.question||''),
                 'ICAO’ya Sunulan Kanıt / Uygulama Kanıtı':fullTextForExcel(r.evidence||''),
                 'ICAO Görüşü / Ziyaret Notu':fullTextForExcel(r.icaoComment||''),
                 'Ek Kanıt / Açıklama Talebi':fullTextForExcel(r.additionalRequest||''),
                 'Sorumlu SHGM Birimi':r.responsibleUnit||'',
                 'Takip Tarihi':r.followUpDate||'',
                 'İç Not':fullTextForExcel(r.notes||''),
+                'PQ Kapsam Kaynağı':p.reportSource,
                 'CAP Step Sayısı':steps.length,
                 'CAP Step’leri (Bilgi Amaçlı)':fullTextForExcel(steps.map(s=>`Step ${s.step||'-'}: ${s.action||s.capText||s.description||'-'}${s.evidenceReference?` | EVIDENCE: ${s.evidenceReference}`:''}`).join('\n')),
                 'Geçici EI Etkisi':status==='validated'?'Yeni satisfactory PQ olarak geçici hesaba dahil':'EI artışına dahil değil'
             };
         });
-    }
-    function buildIcaoOfficialVisitExportRows(visit){
-        return buildIcaoOfficialVisitExportRowsFromPqs(visit,getVisibleIcaoOfficialVisitPqs(visit));
-    }
-    function buildIcaoOfficialVisitDetailedExportRows(visit){
-        return buildIcaoOfficialVisitExportRowsFromPqs(visit,getIcaoVisitAreaScopedPqs(visit));
     }
     function buildIcaoOfficialVisitEiExportRows(visit){
         if(!visit||!Object.keys(baseEIData||{}).length)return [];
@@ -4977,23 +5000,13 @@ const I18N = {
             'Değişim':formatOfficialEiDelta(r.delta)
         }));
     }
-    function buildIcaoOfficialVisitStepExportRowsFromPqs(visit,pqs){
-        const out=[];
-        (pqs||[]).forEach(p=>{
-            const pq=String(p.pq||''),m=pqMasterData[pq]||{};
-            getIcaoVisitPqSteps(visit,pq).forEach(s=>out.push({
-                'PQ':pq,'Alan':normalizeAreaKey(p.area||m.alan||''),'Step':s.step||'',
-                'Planlanan Eylem':fullTextForExcel(s.action||s.capText||s.description||''),'Sorumlu Ofis':s.office||'',
-                'Hedef Tarih':s.estDate||'','Durum':s.statusLabel||s.progress||'','EVIDENCE REFERENCE':fullTextForExcel(s.evidenceReference||'')
-            }));
-        });
-        return out;
-    }
-    function buildIcaoOfficialVisitStepExportRows(visit){
-        return buildIcaoOfficialVisitStepExportRowsFromPqs(visit,getVisibleIcaoOfficialVisitPqs(visit));
-    }
-    function buildIcaoOfficialVisitDetailedStepExportRows(visit){
-        return buildIcaoOfficialVisitStepExportRowsFromPqs(visit,getIcaoVisitAreaScopedPqs(visit));
+    function buildIcaoOfficialVisitStepExportRowsFromPqs(pqs,stepsByPq) {
+        return pqs.flatMap(p => (stepsByPq.get(String(p.pq))||[]).map(s=>({
+            'PQ':p.pq,'Alan':normalizeAreaKey(p.area||inferAreaFromPqNumber(p.pq)),'Step':s.step||'',
+            'Planlanan Eylem':fullTextForExcel(s.action||s.capText||s.actionText||s.description||''),'Sorumlu Ofis':s.office||'',
+            'Hedef Tarih':s.estDate||'','Durum':s.statusLabel||s.progress||'','EVIDENCE REFERENCE':fullTextForExcel(s.evidenceReference||''),
+            'Kapsam Kaynağı':s.reportSource,'Kaynak Tarihi':s.sourceReportDate||'','Kaynak Dosya':s.sourceFile||''
+        })));
     }
     function buildIcaoOfficialVisitStatusSummaryRows(visit){
         const pqs=getIcaoVisitAreaScopedPqs(visit), records=getIcaoValidationRecords(visit), map=new Map(records.map(r=>[String(r.pq),r]));
@@ -5004,7 +5017,7 @@ const I18N = {
     function exportIcaoOfficialVisitExcel(){
         const visit=getActiveIcaoOfficialVisitRecord();
         if(!visit)return alert('Önce ICAO Resmî Ziyareti ekranından bir ziyaret kaydı seçiniz.');
-        const rows=buildIcaoOfficialVisitExportRows(visit),screenRows=buildIcaoScreenLanguageExportRows(rows),eiRows=buildIcaoOfficialVisitEiExportRows(visit),stepRows=buildIcaoOfficialVisitStepExportRows(visit);
+        const {scope,rows,stepRows}=buildIcaoVisitExportData(visit,false),screenRows=buildIcaoScreenLanguageExportRows(rows),eiRows=buildIcaoOfficialVisitEiExportRows(visit);
         const wb=createReportWorkbook({title:'ICAO Resmî Ziyareti / ICVM',subject:'Aktif ekran raporu'});
         addJsonSheet(wb,'Rapor_Baglamı',[
             {'Başlık':'Aktif ekran','Değer':'ICAO Resmî Ziyareti / ICVM'},
@@ -5016,6 +5029,7 @@ const I18N = {
             {'Başlık':'Ekran araması','Değer':((document.getElementById('icaoVisitSearch')||{}).value||'')},
             {'Başlık':'Sonuç filtresi','Değer':((document.getElementById('icaoVisitStatusFilter')||{}).selectedOptions||[])[0]?.textContent||'Tüm sonuçlar'},
             {'Başlık':'Ekranda görünen PQ','Değer':rows.length},
+            {'Başlık':'Rapor kapsamı kaynağı','Değer':visitReportScopeSourceText(scope)},
             {'Başlık':'PQ metin dili','Değer':getIcaoPqTextLanguage()==='both'?'ENG + TR':getIcaoPqTextLanguage().toUpperCase()}
         ]);
         addJsonSheet(wb,'ICVM_EI_Ozeti',eiRows);
@@ -5223,7 +5237,7 @@ const I18N = {
 
     function buildIcaoVisitReportInput(detailed=true){
         const visit=getActiveIcaoOfficialVisitRecord();if(!visit)return null;
-        const raw=detailed?buildIcaoOfficialVisitDetailedExportRows(visit):buildIcaoOfficialVisitExportRows(visit);
+        const {scope,rows:raw,stepRows}=buildIcaoVisitExportData(visit,detailed);
         const stage=window.getIcaoDashboardVisitStage?.(visit.id),index=window.DashboardOverview?.indexStates(stage?.before?.data);
         const rows=raw.map(row=>{
             const pq=String(row.PQ||''),record=getIcaoValidationForPq(visit,pq)||{},identity=index&&window.DashboardOverview.findState(index,{pq,area:row.Alan},pqMasterData),before=identity&&index.rows.get(identity);
@@ -5231,7 +5245,7 @@ const I18N = {
         });
         const selectedArea=getSelectedIcaoVisitAreaFilter(),areas=selectedArea==='all'?visitArrayValue(visit.areas).join(', '):selectedArea;
         const date=formatVisitDateRange(visit.actualStart||visit.plannedStart,visit.actualEnd||visit.plannedEnd);
-        return{visit,rows,eiRows:buildIcaoOfficialVisitEiExportRows(visit),mode:detailed?'detailed':'screen',subtitle:[visit.visitName||'ICAO ziyareti',date,areas].filter(Boolean).join(' · ')};
+        return{visit,rows,stepRows,eiRows:buildIcaoOfficialVisitEiExportRows(visit),mode:detailed?'detailed':'screen',subtitle:[visit.visitName||'ICAO ziyareti',date,areas,visitReportScopeSourceText(scope)].filter(Boolean).join(' · ')};
     }
     function exportIcaoOfficialVisitPDF(){
         const input=buildIcaoVisitReportInput(false);if(!input)return alert('Önce bir ICAO ziyareti seçiniz.');
@@ -5244,7 +5258,7 @@ const I18N = {
     function exportIcaoOfficialVisitDetailedExcel(){
         const visit=getActiveIcaoOfficialVisitRecord();
         if(!visit)return alert('Önce ICAO Resmî Ziyareti ekranından bir ziyaret kaydı seçiniz.');
-        const rows=buildIcaoOfficialVisitDetailedExportRows(visit), detailedRows=rows.map(r=>{const x={...r};delete x['Bulgu / PQ Bilgisi'];return x;}), eiRows=buildIcaoOfficialVisitEiExportRows(visit), stepRows=buildIcaoOfficialVisitDetailedStepExportRows(visit), statusRows=buildIcaoOfficialVisitStatusSummaryRows(visit);
+        const {scope,rows,stepRows}=buildIcaoVisitExportData(visit,true), detailedRows=rows.map(r=>{const x={...r};delete x['Bulgu / PQ Bilgisi'];return x;}), eiRows=buildIcaoOfficialVisitEiExportRows(visit), statusRows=buildIcaoOfficialVisitStatusSummaryRows(visit);
         const wb=createReportWorkbook({title:'ICAO Resmî Ziyareti / ICVM — Detaylı Rapor',subject:'Denetim alanı kapsamlı detaylı rapor'});
         addJsonSheet(wb,'Rapor_Baglamı',[
             {'Başlık':'Rapor türü','Değer':'Detaylı rapor'},
@@ -5254,6 +5268,7 @@ const I18N = {
             {'Başlık':'Planlanan tarih','Değer':formatVisitDateRange(visit.plannedStart,visit.plannedEnd)},
             {'Başlık':'Denetim alanı filtresi','Değer':icaoOfficialVisitAreaLabel()},
             {'Başlık':'Rapor kapsamındaki PQ','Değer':rows.length},
+            {'Başlık':'Rapor kapsamı kaynağı','Değer':visitReportScopeSourceText(scope)},
             {'Başlık':'PQ metin dili','Değer':'ENG + TR (detaylı raporda her iki dil ayrı alanlarda gösterilir)'},
             {'Başlık':'Not','Değer':'Bu detaylı rapor ekran araması ve sonuç filtresinden bağımsızdır; seçili denetim alanı filtresini esas alır.'}
         ]);
@@ -5726,29 +5741,30 @@ const I18N = {
     }
     function buildVisitScopeExportBundle() {
         const visit=getVisitScopeRecord();if(!visit)return null;
-        return {visit,scope:visit.scope||{pqs:[],steps:[]},general:((visit.preparation||{}).general)||{},records:getVisitPreparationRecords(visit)};
+        const source = window.buildVisitReportScope(visit,document.getElementById('visitScopeReportSource')?.value);
+        return {visit,scope:{...visit.scope,pqs:source.pqs,steps:source.steps},source,general:visit.preparation?.general||{},records:getVisitPreparationRecords(visit)};
     }
-    function buildVisitScopePqExportRows(bundle) {return visitArrayValue((bundle.scope||{}).pqs).map(x=>({'PQ':x.pq||'','Denetim Alanı':x.area||'','CE':x.ce||'','PQ Sorumlusu':x.responsible||'','Doğrulama Türü':x.verificationType||'','Standart Durum':x.statusLabel||'','PQ Sorusu (ENG)':fullTextForExcel(x.question||''),'PQ Sorusu (TR)':fullTextForExcel(x.questionTr||(pqMasterData[x.pq]||{}).soruTr||''),'ICAO Bulgusu (ENG)':fullTextForExcel(x.finding||''),'ICAO Bulgusu (TR)':fullTextForExcel(x.findingTr||(pqMasterData[x.pq]||{}).bulguTr||''),'İncelenecek Kanıtlar':fullTextForExcel(x.reviewEvidence||''),'Kaynak Rapor Tarihi':x.sourceReportDate||'','Anlık Görüntü Tarihi':x.snapshotAt||''}));}
-    function buildVisitScopeStepExportRows(bundle) {return visitArrayValue((bundle.scope||{}).steps).map(x=>({'PQ':x.pq||'','Step':x.step||'','CAP Eylemi':fullTextForExcel(x.action||''),'Sorumlu Ofis':x.office||'','EVIDENCE REFERENCE':fullTextForExcel(x.evidenceReference||''),'Hedef Tarih':x.estDate||'','İlerleme':x.progress||'','Standart Durum':x.statusLabel||'','Gecikme Günü':x.delayDays||0,'Kaynak Dosya':x.sourceFile||'','Kaynak Rapor Tarihi':x.sourceReportDate||'','Anlık Görüntü Tarihi':x.snapshotAt||''}));}
+    function buildVisitScopePqExportRows(bundle) {return visitArrayValue((bundle.scope||{}).pqs).map(x=>({'PQ':x.pq||'','Denetim Alanı':x.area||'','CE':x.ce||'','PQ Sorumlusu':x.responsible||'','Doğrulama Türü':x.verificationType||'','Standart Durum':x.statusLabel||'','PQ Sorusu (ENG)':fullTextForExcel(x.question||''),'PQ Sorusu (TR)':fullTextForExcel(x.questionTr||''),'ICAO Bulgusu (ENG)':fullTextForExcel(x.finding||''),'ICAO Bulgusu (TR)':fullTextForExcel(x.findingTr||''),'İncelenecek Kanıtlar':fullTextForExcel(x.reviewEvidence||''),'Kapsam Kaynağı':x.reportSource,'Kaynak Rapor Tarihi':x.sourceReportDate||'','Anlık Görüntü Tarihi':x.storedSnapshot?.snapshotAt||x.snapshotAt||''}));}
+    function buildVisitScopeStepExportRows(bundle) {return visitArrayValue((bundle.scope||{}).steps).map(x=>({'PQ':x.pq||'','Step':x.step||'','CAP Eylemi':fullTextForExcel(x.action||''),'Sorumlu Ofis':x.office||'','EVIDENCE REFERENCE':fullTextForExcel(x.evidenceReference||''),'Hedef Tarih':x.estDate||'','İlerleme':x.progress||'','Standart Durum':x.statusLabel||'','Gecikme Günü':x.delayDays||0,'Kaynak Dosya':x.sourceFile||'','Kapsam Kaynağı':x.reportSource,'Kaynak Rapor Tarihi':x.sourceReportDate||'','Anlık Görüntü Tarihi':x.storedSnapshot?.snapshotAt||x.snapshotAt||''}));}
     function buildVisitPreparationExportRows(bundle) {return (bundle.records||[]).map(x=>({'Hedef Türü':x.targetType==='step'?'CAP Adımı':x.targetType==='pq'?'PQ':'Ziyaret Geneli','Hedef':x.targetLabel||'','PQ':x.pq||'','Step':x.step||'','Sorulacak Sorular':fullTextForExcel(x.questions||''),'Talep/İncelenecek Kanıtlar':fullTextForExcel(x.evidenceRequests||''),'Görüşülecek Kişi/Danışılacak Makam':fullTextForExcel(x.personsAuthorities||''),'Doğrulanacak Hususlar':fullTextForExcel(x.verificationPoints||''),'Ön Değerlendirme':fullTextForExcel(x.preliminaryAssessment||''),'Riskli Konular':fullTextForExcel(x.risks||''),'Ziyaret Öncesi Not':fullTextForExcel(x.notes||''),'Son Güncelleme':x.updatedAt||''}));}
     function exportVisitScopeExcel() {
         const bundle=buildVisitScopeExportBundle();if(!bundle)return alert('Önce bir ziyaret seçiniz.');
         const pqRows=buildVisitScopePqExportRows(bundle),stepRows=buildVisitScopeStepExportRows(bundle),prepRows=buildVisitPreparationExportRows(bundle);
         if(!pqRows.length&&!stepRows.length&&!prepRows.length)return alert('Ziyaret kapsamında dışa aktarılacak kayıt bulunamadı. Önce kapsamı kaydediniz.');
         const v=bundle.visit,g=bundle.general||{};const wb=createReportWorkbook({title:'Ziyaret Kapsamı ve Hazırlık Çalışma Kâğıdı',subject:'USOAP CMA ziyaret hazırlığı'});
-        addJsonSheet(wb,'Ziyaret_Ozeti',[{'Ziyaret':v.visitName||'','Durum':(VISIT_STATUSES[v.status]||{}).label||v.status||'','Alanlar':visitArrayValue(v.areas).join(', '),'Birimler':getVisitUnits(v).join(' | '),'Planlanan Tarih':formatVisitDateRange(v.plannedStart,v.plannedEnd),'Amaç':fullTextForExcel(v.objective||''),'Kapsamdaki PQ':pqRows.length,'Kapsamdaki CAP Adımı':stepRows.length,'Hazırlık Kaydı':prepRows.length,'Kapsam Tarihi':(bundle.scope||{}).projectionDate||''}]);
+        addJsonSheet(wb,'Ziyaret_Ozeti',[{'Ziyaret':v.visitName||'','Durum':(VISIT_STATUSES[v.status]||{}).label||v.status||'','Alanlar':visitArrayValue(v.areas).join(', '),'Birimler':getVisitUnits(v).join(' | '),'Planlanan Tarih':formatVisitDateRange(v.plannedStart,v.plannedEnd),'Amaç':fullTextForExcel(v.objective||''),'Kapsamdaki PQ':pqRows.length,'Kapsamdaki CAP Adımı':stepRows.length,'Hazırlık Kaydı':prepRows.length,'Rapor kapsamı kaynağı':visitReportScopeSourceText(bundle.source),'Kapsam Tarihi':(bundle.scope||{}).projectionDate||''}]);
         addJsonSheet(wb,'Genel_Hazirlik',[{'Gündem / Çalışma Planı':fullTextForExcel(g.agenda||''),'Genel Sorular':fullTextForExcel(g.questions||''),'Genel Kanıt Talepleri':fullTextForExcel(g.evidenceRequests||''),'Görüşülecek Kişi/Makamlar':fullTextForExcel(g.personsAuthorities||''),'Genel Riskler':fullTextForExcel(g.risks||''),'Diğer Notlar':fullTextForExcel(g.notes||'')}]);
         addJsonSheet(wb,'PQ_Kapsami',pqRows);addJsonSheet(wb,'CAP_Adim_Kapsami',stepRows);addJsonSheet(wb,'Hazirlik_Kayitlari',prepRows);
         downloadReportWorkbook(wb,`Ziyaret_Kapsam_Hazirlik_${String(v.visitName||'Rapor').replace(/[^a-zA-Z0-9ğüşöçıİĞÜŞÖÇ]+/g,'_')}.xlsx`);
     }
     function buildVisitScopePdfDefinition(bundle) {
         const v=bundle.visit,g=bundle.general||{},pqRows=buildVisitScopePqExportRows(bundle),stepRows=buildVisitScopeStepExportRows(bundle),prepRows=buildVisitPreparationExportRows(bundle);
-        const content=[{text:'Ziyaret Kapsamı ve Hazırlık Çalışma Kâğıdı',style:'header'},{text:`Ziyaret: ${v.visitName||'-'} | Planlanan tarih: ${formatVisitDateRange(v.plannedStart,v.plannedEnd)} | Alan: ${visitArrayValue(v.areas).join(', ')||'-'} | Birim: ${getVisitUnits(v).join(', ')||'-'}`,style:'subheader'}];
+        const content=[{text:'Ziyaret Kapsamı ve Hazırlık Çalışma Kâğıdı',style:'header'},{text:`Ziyaret: ${v.visitName||'-'} | Planlanan tarih: ${formatVisitDateRange(v.plannedStart,v.plannedEnd)} | Alan: ${visitArrayValue(v.areas).join(', ')||'-'} | Birim: ${getVisitUnits(v).join(', ')||'-'} · ${visitReportScopeSourceText(bundle.source)}`,style:'subheader'}];
         content.push({text:'Ziyaret Özeti',style:'sectionHeader'},{table:{widths:[120,'*'],body:[[{text:'Amaç',bold:true,fillColor:'#f1f5f9'},fullTextForPdf(v.objective||'-')],[{text:'Kapsam',bold:true,fillColor:'#f1f5f9'},`${pqRows.length} PQ / ${stepRows.length} CAP adımı / ${prepRows.length} hazırlık kaydı`],[{text:'Kapsam tarihi',bold:true,fillColor:'#f1f5f9'},(bundle.scope||{}).projectionDate||'-']]},layout:'lightHorizontalLines',margin:[0,0,0,9]});
         content.push({text:'Genel Hazırlık',style:'sectionHeader'},{table:{widths:[120,'*'],body:[['Gündem',fullTextForPdf(g.agenda||'-')],['Genel sorular',fullTextForPdf(g.questions||'-')],['Kanıt talepleri',fullTextForPdf(g.evidenceRequests||'-')],['Kişi / makamlar',fullTextForPdf(g.personsAuthorities||'-')],['Riskler',fullTextForPdf(g.risks||'-')],['Diğer notlar',fullTextForPdf(g.notes||'-')]].map(r=>[{text:r[0],bold:true,fillColor:'#f1f5f9'},r[1]])},layout:'lightHorizontalLines',margin:[0,0,0,9]});
-        content.push({text:'PQ Kapsamı',style:'sectionHeader'},...makePdfTableFromObjects(pqRows,[{key:'PQ',title:'PQ'},{key:'Denetim Alanı',title:'Alan'},{key:'CE',title:'CE'},{key:'Standart Durum',title:'Durum'},{key:'PQ Sorumlusu',title:'Sorumlu'},{key:'ICAO Bulgusu',title:'Bulgu / Açıklama'}],['auto','auto','auto','auto','auto','*'],{maxRows:500}));
+        content.push({text:'PQ Kapsamı',style:'sectionHeader'},...makePdfTableFromObjects(pqRows.map(r=>({...r,'Bulgu / PQ Sorusu':r['ICAO Bulgusu (ENG)']||r['PQ Sorusu (ENG)']||r['ICAO Bulgusu (TR)']||r['PQ Sorusu (TR)']||''})),[{key:'PQ',title:'PQ'},{key:'Denetim Alanı',title:'Alan'},{key:'CE',title:'CE'},{key:'Standart Durum',title:'Durum'},{key:'PQ Sorumlusu',title:'Sorumlu'},{key:'Bulgu / PQ Sorusu',title:'Bulgu / PQ Sorusu'}],['auto','auto','auto','auto','auto','*'],{maxRows:500}));
         content.push({text:'CAP Adımı Kapsamı',style:'sectionHeader'});
-        stepRows.forEach((r,i)=>{content.push({text:`${i+1}. PQ ${r['PQ']} / Step ${r['Step']} — ${r['Standart Durum']||'-'}`,style:'visitScopeItemTitle',pageBreak:i>0&&i%12===0?'before':undefined},{table:{widths:[105,'*'],body:[[{text:'CAP eylemi',bold:true,fillColor:'#f1f5f9'},fullTextForPdf(r['CAP Eylemi']||'-')],[{text:'Sorumlu ofis',bold:true,fillColor:'#f1f5f9'},fullTextForPdf(r['Sorumlu Ofis']||'-')],[{text:'Hedef tarih / ilerleme',bold:true,fillColor:'#f1f5f9'},`${r['Hedef Tarih']||'-'} / ${r['İlerleme']||'-'}`],[{text:'Kaynak',bold:true,fillColor:'#f1f5f9'},fullTextForPdf(r['Kaynak Dosya']||'-')]]},layout:'lightHorizontalLines',margin:[0,0,0,7]});});
+        stepRows.forEach((r,i)=>{content.push({text:`${i+1}. PQ ${r['PQ']} / Step ${r['Step']} — ${r['Standart Durum']||'-'}`,style:'visitScopeItemTitle',pageBreak:i>0&&i%12===0?'before':undefined},{table:{widths:[105,'*'],body:[[{text:'CAP eylemi',bold:true,fillColor:'#f1f5f9'},fullTextForPdf(r['CAP Eylemi']||'-')],[{text:'Sorumlu ofis',bold:true,fillColor:'#f1f5f9'},fullTextForPdf(r['Sorumlu Ofis']||'-')],[{text:'Hedef tarih / ilerleme',bold:true,fillColor:'#f1f5f9'},`${r['Hedef Tarih']||'-'} / ${r['İlerleme']||'-'}`],[{text:'Kaynak',bold:true,fillColor:'#f1f5f9'},fullTextForPdf([r['Kapsam Kaynağı'],r['Kaynak Rapor Tarihi'],r['Kaynak Dosya']].filter(Boolean).join(' · ')||'-')],[{text:'Kanıt referansı',bold:true,fillColor:'#f1f5f9'},fullTextForPdf(r['EVIDENCE REFERENCE']||'-')]]},layout:'lightHorizontalLines',margin:[0,0,0,7]});});
         content.push({text:'PQ / CAP Özel Hazırlık Kayıtları',style:'sectionHeader'});
         prepRows.forEach((r,i)=>{content.push({text:`${i+1}. ${r['Hedef']||'-'}`,style:'visitScopeItemTitle'},{table:{widths:[120,'*'],body:[['Sorulacak sorular',r['Sorulacak Sorular']],['Talep / incelenecek kanıtlar',r['Talep/İncelenecek Kanıtlar']],['Kişi / danışılacak makam',r['Görüşülecek Kişi/Danışılacak Makam']],['Doğrulanacak hususlar',r['Doğrulanacak Hususlar']],['Ön değerlendirme',r['Ön Değerlendirme']],['Riskli konular',r['Riskli Konular']],['Ziyaret öncesi not',r['Ziyaret Öncesi Not']]].map(x=>[{text:x[0],bold:true,fillColor:'#f1f5f9'},fullTextForPdf(x[1]||'-')])},layout:'lightHorizontalLines',margin:[0,0,0,7]});});
         return createStandardPdfDefinition(content,{pageOrientation:'landscape',pageSize:'A4',styles:{visitScopeItemTitle:{fontSize:9,bold:true,color:'#1d4ed8',margin:[0,6,0,3]}},defaultStyle:{font:'Roboto',fontSize:7.8}});
@@ -6563,12 +6579,23 @@ const I18N = {
     function visitReportGetFieldwork(visits){return (visits||[]).flatMap(v=>getVisitFieldworkRecords(v).map(r=>({...r,visitId:v.id,visitName:v.visitName||'Adsız ziyaret',visitAreas:visitArrayValue(v.areas),visitUnits:getVisitUnits(v)})));}
     function visitReportGetFollowups(visits){const ids=new Set((visits||[]).map(v=>v.id));return getAllVisitFollowUpItems().filter(i=>ids.has(i.visitId));}
     function visitReportGetConsultations(visits){const ids=new Set((visits||[]).map(v=>v.id));return getAllVisitConsultationItems().filter(i=>ids.has(i.visitId));}
-    function visitReportGetScopePqs(visits){return (visits||[]).flatMap(v=>getVisitScopeStoredPqs(v).map(p=>({...p,visitId:v.id,visitName:v.visitName||'Adsız ziyaret',visitAreas:visitArrayValue(v.areas),visitUnits:getVisitUnits(v)})));}
-    function visitReportGetScopeSteps(visits){return (visits||[]).flatMap(v=>getVisitScopeStoredSteps(v).map(s=>({...s,visitId:v.id,visitName:v.visitName||'Adsız ziyaret',visitAreas:visitArrayValue(v.areas),visitUnits:getVisitUnits(v)})));}
+    function visitReportScopeRows(visits, mode) {
+        const pqs = [], steps = [];
+        for (const visit of visits) {
+            const source = window.buildVisitReportScope(visit,mode);
+            const context = {visitId:visit.id,visitName:visit.visitName||'Adsız ziyaret',visitAreas:visitArrayValue(visit.areas),visitUnits:getVisitUnits(visit)};
+            pqs.push(...source.pqs.map(row=>({...row,...context})));
+            steps.push(...source.steps.map(row=>({...row,...context})));
+        }
+        return {pqs,steps};
+    }
     function visitReportGetPreparations(visits){return (visits||[]).flatMap(v=>getVisitPreparationRecords(v).map(r=>({...r,visitId:v.id,visitName:v.visitName||'Adsız ziyaret'})));}
     function visitReportEvidenceIsIssue(status){return ['not_reviewed','requested','partially_sufficient','insufficient','update_required','verification_pending'].includes(String(status||''));}
     function visitReportBuildBundle(){
-        const visits=getVisitReportSelectedVisits(),fieldwork=visitReportGetFieldwork(visits),followups=visitReportGetFollowups(visits),consultations=visitReportGetConsultations(visits),pqs=visitReportGetScopePqs(visits),steps=visitReportGetScopeSteps(visits),preparations=visitReportGetPreparations(visits);
+        const visits=getVisitReportSelectedVisits(),fieldwork=visitReportGetFieldwork(visits),followups=visitReportGetFollowups(visits),consultations=visitReportGetConsultations(visits),preparations=visitReportGetPreparations(visits);
+        const mode = document.getElementById('visitReportSource')?.value;
+        const {pqs,steps} = visitReportScopeRows(visits,mode);
+        const sourceLabel = window.buildVisitReportScope(null,mode).label;
         const evidence=fieldwork.filter(r=>r.evidenceReviewed||r.evidenceStatus);
         const findings=fieldwork.filter(r=>['internal_finding','nonconformity_risk'].includes(r.noteType));
         const improvements=fieldwork.filter(r=>r.noteType==='improvement');
@@ -6579,7 +6606,7 @@ const I18N = {
         const openConsultations=consultations.filter(i=>!['completed','cancelled'].includes(i.status));
         const evidenceSufficient=evidence.filter(r=>r.evidenceStatus==='sufficient');
         const evidenceIssues=evidence.filter(r=>visitReportEvidenceIsIssue(r.evidenceStatus));
-        return {visits,fieldwork,followups,consultations,pqs,steps,preparations,evidence,findings,improvements,positive,openFieldwork,openFollowups,overdueFollowups,openConsultations,evidenceSufficient,evidenceIssues,reportType:activeVisitReportType};
+        return {visits,fieldwork,followups,consultations,pqs,steps,sourceLabel,preparations,evidence,findings,improvements,positive,openFieldwork,openFollowups,overdueFollowups,openConsultations,evidenceSufficient,evidenceIssues,reportType:activeVisitReportType};
     }
     function populateVisitReportControls(){
         const visits=getInternalWorkflowVisitRecords();
@@ -6609,7 +6636,7 @@ const I18N = {
     function renderVisitReportsPreview(){
         const b=visitReportBuildBundle(),preview=document.getElementById('visitReportPreview');if(!preview)return;
         [['visitReportKpiVisits',b.visits.length],['visitReportKpiPqs',b.pqs.length],['visitReportKpiSteps',b.steps.length],['visitReportKpiFieldwork',b.fieldwork.length],['visitReportKpiOpenFollow',b.openFollowups.length],['visitReportKpiOverdue',b.overdueFollowups.length],['visitReportKpiConsult',b.openConsultations.length],['visitReportKpiEvidence',b.evidenceSufficient.length]].forEach(([id,val])=>{const e=document.getElementById(id);if(e)e.textContent=val;});
-        const scope=document.getElementById('visitReportScopeContext');if(scope)scope.textContent=`${b.visits.length} ziyaret · ${b.pqs.length} PQ · ${b.steps.length} Step`;
+        const scope=document.getElementById('visitReportScopeContext');if(scope)scope.textContent=`${b.visits.length} ziyaret · ${b.pqs.length} PQ · ${b.steps.length} CAP adımı · ${b.sourceLabel}`;
         if(!b.visits.length){preview.innerHTML='<div class="visit-report-empty">Seçili filtrelere uygun ziyaret bulunamadı.</div>';return;}
         const sections=[];
         sections.push(`<div class="visit-report-summary"><b>${escapeHtml(VISIT_REPORT_TYPES[activeVisitReportType].label)}</b><br>${escapeHtml(visitReportSummaryText(b))}</div>`);
@@ -6627,7 +6654,13 @@ const I18N = {
         }
         if(['workpaper','complete','pqcap'].includes(activeVisitReportType)){
             const pqBody=b.pqs.slice(0,18).map(p=>visitReportItemHtml(`${p.visitName} — PQ ${p.pq||'-'}`,`${p.area||p.alan||'-'} · ${p.statusLabel||p.status||''}`,p.finding||p.pqQuestion||p.question||'')).join('');
+            const stepBody=sortVisitPdfSteps(b.steps).slice(0,18).map(step=>visitReportItemHtml(
+                `${step.visitName} — PQ ${step.pq||'-'} / Adım ${step.step||'-'}`,
+                [step.reportSource,step.sourceReportDate,step.statusLabel].filter(Boolean).join(' · '),
+                step.action||step.capText||step.actionText||step.description||''
+            )).join('');
             sections.push(visitReportSectionHtml('PQ Kapsamı',pqBody));
+            sections.push(visitReportSectionHtml('CAP Adımları',stepBody));
         }
         if(['result','complete','evidence'].includes(activeVisitReportType)){
             const evidenceBody=b.evidence.slice(0,20).map(r=>visitReportItemHtml(`${r.visitName} — ${r.targetLabel||r.pq||'Ziyaret geneli'}`,VISIT_EVIDENCE_STATUSES[r.evidenceStatus]||r.evidenceStatus||'Kanıt durumu belirtilmedi',r.evidenceReviewed||r.assessment||'',visitReportEvidenceIsIssue(r.evidenceStatus)?'warn':'ok')).join('');
@@ -6645,14 +6678,15 @@ const I18N = {
     }
 
     function visitReportRowsVisits(b){return buildVisitExportRows(b.visits);}
-    function visitReportRowsPqs(b){return b.pqs.map(p=>({'Ziyaret':p.visitName,'Alanlar':p.visitAreas.join(', '),'Birimler':p.visitUnits.join(' | '),'PQ':p.pq||'','Denetim Alanı':p.area||p.alan||'','PQ Durumu':p.statusLabel||p.status||'','Bulgu / PQ Sorusu':fullTextForExcel(p.finding||p.pqQuestion||p.question||''),'Kapsam Notu':fullTextForExcel(p.note||'')}));}
-    function visitReportRowsSteps(b){return b.steps.map(s=>({'Ziyaret':s.visitName,'PQ':s.pq||'','Step':s.step||'','Alan':s.area||s.alan||'','Standart Durum':s.statusLabel||s.status||'','Hedef Tarih':s.estDate||s.dueDate||s.targetDate||'','Sorumlu Ofis':s.office||s.responsibleOffice||'','Gecikme Günü':s.delayDays||s.daysLate||0,'CAP Metni':fullTextForExcel(s.action||s.capText||s.actionText||s.description||''),'Kaynak Dosya':s.sourceFile||''}));}
+    function visitReportRowsPqs(b){return b.pqs.map(p=>({'Ziyaret':p.visitName,'Kapsam Kaynağı':p.reportSource,'Kaynak Tarihi':p.sourceReportDate||'','Alanlar':p.visitAreas.join(', '),'Birimler':p.visitUnits.join(' | '),'PQ':p.pq||'','Denetim Alanı':p.area||p.alan||'','PQ Durumu':p.statusLabel||p.status||'','Bulgu / PQ Sorusu':fullTextForExcel(p.finding||p.pqQuestion||p.question||''),'Kapsam Notu':fullTextForExcel(p.note||'')}));}
+    function visitReportRowsSteps(b){return b.steps.map(s=>({'Ziyaret':s.visitName,'Kapsam Kaynağı':s.reportSource,'Kaynak Tarihi':s.sourceReportDate||'','Kaynak Dosya':s.sourceFile||'','PQ':s.pq||'','Step':s.step||'','Alan':s.area||s.alan||'','Standart Durum':s.statusLabel||s.status||'','Hedef Tarih':s.estDate||s.dueDate||s.targetDate||'','Sorumlu Ofis':s.office||s.responsibleOffice||'','Gecikme Günü':s.delayDays||s.daysLate||0,'CAP Metni':fullTextForExcel(s.action||s.capText||s.actionText||s.description||''),'Kaynak Dosya':s.sourceFile||''}));}
     function visitReportRowsGeneralPreparation(b){return b.visits.map(v=>{const g=((v.preparation||{}).general)||{};return {'Ziyaret':v.visitName||'','Gündem / Çalışma Planı':fullTextForExcel(g.agenda||''),'Genel Sorular':fullTextForExcel(g.questions||''),'Talep Edilecek Kanıtlar':fullTextForExcel(g.evidenceRequests||''),'Görüşülecek Kişiler / Makamlar':fullTextForExcel(g.personsAuthorities||''),'Genel Riskler':fullTextForExcel(g.risks||''),'Diğer Notlar':fullTextForExcel(g.notes||'')};});}
     function visitReportRowsPreparation(b){return b.preparations.map(r=>({'Ziyaret':r.visitName,'Seviye':r.targetType||'','PQ':r.pq||'','Step':r.step||'','Hedef':r.targetLabel||'','Sorular':fullTextForExcel(r.questions||''),'Kanıt Talepleri':fullTextForExcel(r.evidenceRequests||r.evidence||''),'Görüşülecek Kişi / Makam':fullTextForExcel(r.personsAuthorities||r.peopleToMeet||r.authority||''),'Doğrulanacak Hususlar':fullTextForExcel(r.verificationPoints||''),'Ön Değerlendirme':fullTextForExcel(r.preliminaryAssessment||r.preAssessment||''),'Riskler':fullTextForExcel(r.risks||''),'Notlar':fullTextForExcel(r.notes||'')}));}
     function visitReportRowsFieldwork(b){return b.fieldwork.map(r=>({'Ziyaret':r.visitName,'Alanlar':r.visitAreas.join(', '),'Birimler':r.visitUnits.join(' | '),'Hedef Türü':r.targetType==='step'?'CAP Adımı':r.targetType==='pq'?'PQ':'Ziyaret Geneli','Hedef':r.targetLabel||'','PQ':r.pq||'','Step':r.step||'','Not Türü':VISIT_FIELD_NOTE_TYPES[r.noteType]||r.noteType||'','Öncelik':VISIT_FIELD_PRIORITIES[r.priority]||r.priority||'','Kayıt Durumu':VISIT_FIELD_RECORD_STATUSES[r.status]||r.status||'','Not / Tespit':fullTextForExcel(r.noteText||''),'Kanıt':fullTextForExcel(r.evidenceReviewed||''),'Kanıt Durumu':VISIT_EVIDENCE_STATUSES[r.evidenceStatus]||r.evidenceStatus||'','Değerlendirme':fullTextForExcel(r.assessment||''),'Takip Gerekli':r.followUpRequired?'EVET':'HAYIR','Takip Tarihi':r.followUpDate||'','Aksiyon Sorumlusu':r.actionOwner||'','Danışılacak Makam':r.consultAuthority||'','Danışma Konusu':fullTextForExcel(r.consultationTopic||''),'Beklenen Çıktı':fullTextForExcel(r.expectedOutput||'')}));}
     function visitReportRowsEvidence(b){return b.evidence.map(r=>({'Ziyaret':r.visitName,'PQ':r.pq||'','Step':r.step||'','Hedef':r.targetLabel||'','Kanıt Durumu':VISIT_EVIDENCE_STATUSES[r.evidenceStatus]||r.evidenceStatus||'','Kanıt / Belge':fullTextForExcel(r.evidenceReviewed||''),'Değerlendirme':fullTextForExcel(r.assessment||''),'İlave İşlem Gerekli':visitReportEvidenceIsIssue(r.evidenceStatus)?'EVET':'HAYIR'}));}
     function visitReportRowsFindings(b){return [...b.findings,...b.improvements,...b.positive].map(r=>({'Ziyaret':r.visitName,'PQ':r.pq||'','Step':r.step||'','Hedef':r.targetLabel||'','Kayıt Türü':VISIT_FIELD_NOTE_TYPES[r.noteType]||r.noteType||'','Öncelik':VISIT_FIELD_PRIORITIES[r.priority]||r.priority||'','Tespit / Öneri':fullTextForExcel(r.noteText||''),'Değerlendirme':fullTextForExcel(r.assessment||''),'Beklenen Çıktı':fullTextForExcel(r.expectedOutput||'')}));}
     function visitReportRowsSummary(b){return [
+        {'Gösterge':'Rapor kapsamı kaynağı','Değer':b.sourceLabel},
         {'Gösterge':'Ziyaret sayısı','Değer':b.visits.length},{'Gösterge':'Kapsamdaki PQ','Değer':b.pqs.length},{'Gösterge':'Kapsamdaki CAP adımı','Değer':b.steps.length},{'Gösterge':'Saha kaydı','Değer':b.fieldwork.length},{'Gösterge':'Açık saha kaydı','Değer':b.openFieldwork.length},{'Gösterge':'Açık takip','Değer':b.openFollowups.length},{'Gösterge':'Geciken takip','Değer':b.overdueFollowups.length},{'Gösterge':'Açık danışma','Değer':b.openConsultations.length},{'Gösterge':'Kanıt kaydı','Değer':b.evidence.length},{'Gösterge':'Yeterli kanıt','Değer':b.evidenceSufficient.length},{'Gösterge':'İlave işlem gerektiren kanıt','Değer':b.evidenceIssues.length},{'Gösterge':'İç denetim bulgusu / risk','Değer':b.findings.length},{'Gösterge':'İyileştirme fırsatı','Değer':b.improvements.length},{'Gösterge':'Olumlu uygulama','Değer':b.positive.length}
     ];}
     function visitReportAddExcelSheets(wb,b,type){
@@ -6676,8 +6710,8 @@ const I18N = {
         b.visits.forEach((v,idx)=>content.push(...visitReportPdfRecord(`${idx+1}. ${v.visitName||'Adsız ziyaret'}`,[['Durum',(VISIT_STATUSES[v.status]||{}).label||v.status||'-'],['Alan / Birim',`${visitArrayValue(v.areas).join(', ')||'-'} | ${getVisitUnits(v).join(' | ')||'-'}`],['Planlanan / Gerçekleşen',`${formatVisitDateRange(v.plannedStart,v.plannedEnd)} | ${formatVisitDateRange(v.actualStart,v.actualEnd)}`],['Amaç',v.objective||'-'],['Katılımcılar / Muhataplar',`${v.participants||'-'}\n${v.counterparts||'-'}`],['Genel not',v.generalNotes||'-']],idx)));
         if(['workpaper','complete','pqcap'].includes(type)){
             content.push({text:'PQ ve CAP Kapsamı',style:'sectionHeader'});
-            sortVisitPdfPqs(b.pqs).forEach((p,idx)=>content.push(...visitReportPdfRecord(`${p.visitName} — PQ ${p.pq||'-'}`,[['Alan / Durum',`${p.area||p.alan||'-'} | ${p.statusLabel||p.status||'-'}`],['Bulgu / PQ Sorusu',p.finding||p.pqQuestion||p.question||'-']],idx)));
-            sortVisitPdfSteps(b.steps).forEach((s,idx)=>content.push(...visitReportPdfRecord(`${s.visitName} — PQ ${s.pq||'-'} / Step ${s.step||'-'}`,[['Durum / Tarih',`${s.statusLabel||s.status||'-'} | ${formatVisitDate(s.estDate||s.dueDate||s.targetDate)}`],['Sorumlu Ofis',s.office||s.responsibleOffice||'-'],['CAP Metni',s.action||s.capText||s.actionText||s.description||'-']],idx)));
+            sortVisitPdfPqs(b.pqs).forEach((p,idx)=>content.push(...visitReportPdfRecord(`${p.visitName} — PQ ${p.pq||'-'}`,[['Alan / Durum',`${p.area||p.alan||'-'} | ${p.statusLabel||p.status||'-'}`],['Bulgu / PQ Sorusu',p.finding||p.pqQuestion||p.question||'-'],['Kapsam Kaynağı',p.reportSource]],idx)));
+            sortVisitPdfSteps(b.steps).forEach((s,idx)=>content.push(...visitReportPdfRecord(`${s.visitName} — PQ ${s.pq||'-'} / Step ${s.step||'-'}`,[['Durum / Tarih',`${s.statusLabel||s.status||'-'} | ${formatVisitDate(s.estDate||s.dueDate||s.targetDate)}`],['Sorumlu Ofis',s.office||s.responsibleOffice||'-'],['CAP Metni',s.action||s.capText||s.actionText||s.description||'-'],['Kapsam Kaynağı',[s.reportSource,s.sourceReportDate,s.sourceFile].filter(Boolean).join(' · ')]],idx)));
         }
         if(['workpaper','complete'].includes(type)){
             content.push({text:'Genel Hazırlık ve Ziyaret Gündemi',style:'sectionHeader'});
@@ -8544,8 +8578,8 @@ const I18N = {
         const visit=getLatestDashboardIcaoVisitSummary();
         const result={release:APP_RELEASE.label,verificationTypeSample:null,officialVisit:visit?{name:visit.visit.visitName||visit.visit.icaoVisitType,scope:visit.scopeCount,satisfactory:visit.satisfactory,notSatisfactory:visit.notSatisfactory,followUp:visit.followUp,notEvaluated:visit.notEvaluated,draftEi:visit.impact?visit.impact.newPct:null,newSat:visit.impact?visit.impact.newSat:null,total:visit.impact?visit.impact.total:null}:null,pendingNoticeUsesVisit:!!visit};
         try{const first=Object.keys(pqMasterData||{})[0];if(first)result.verificationTypeSample={pq:first,type:getCommonVerificationType(first)};}catch(_){}
-        result.passed=APP_RELEASE.label.includes('RC1.4.26')&&(!visit||visit.scopeCount>=visit.satisfactory);
-        console.log('RC1.4.26 dashboard öz denetimi:',result);return result;
+        result.passed=APP_RELEASE.label.includes('RC1.4.27')&&(!visit||visit.scopeCount>=visit.satisfactory);
+        console.log('RC1.4.27 dashboard öz denetimi:',result);return result;
     };
 
     window.runSimulator = function() {

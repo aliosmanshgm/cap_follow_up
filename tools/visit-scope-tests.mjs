@@ -105,4 +105,38 @@ check('new scope snapshots carry the official verification mode',()=>{
   const before=JSON.stringify(visit.scope),snapshot=ctx.buildVisitScopeSnapshots();
   assert.equal(snapshot.pqs[0].verificationType,'Off-site');assert.equal(snapshot.pqs[0].question,'Official question');assert.equal(JSON.stringify(visit.scope),before);
 });
+const recordedVisit={id:'historical',areas:['LEG'],scope:{
+  updatedAt:'2025-03-02T11:00:00Z',
+  pqs:[{pq:'1.029',area:'LEG',question:'Recorded PQ question'},{pq:'1.030',area:'LEG',catalogPqRef:{editionKey:'old'},question:'Pinned catalogue wording'}],
+  steps:[{pq:'1.029',step:'1',action:'Recorded CAP action',sourceReportDate:'2025-03-01'},{pq:'1.029',step:'2',action:'Removed CAP action'}]
+}};
+check('saved reports never consult the current CAP resolver',()=>{
+  const live=ctx.buildVisitCurrentSourceCandidates;
+  ctx.buildVisitCurrentSourceCandidates=()=>{throw Error('Saved report attempted a live lookup');};
+  try{
+    const report=ctx.buildVisitReportScope(recordedVisit);
+    assert.equal(report.mode,'saved');
+    assert.deepEqual(Array.from(report.steps,r=>r.action),['Recorded CAP action','Removed CAP action']);
+    assert.equal(report.steps[0].sourceReportDate,'2025-03-01');
+    assert.equal(report.pqs[0].question,'Recorded PQ question');
+  } finally { ctx.buildVisitCurrentSourceCandidates=live; }
+});
+check('current comparison labels fresh and saved fallback rows and keeps pinned PQ wording',()=>{
+  const before=JSON.stringify(recordedVisit);
+  const report=ctx.buildVisitReportScope(recordedVisit,'current');
+  assert.equal(report.steps[0].action,'Current CAP action');
+  assert.equal(report.steps[0].reportSource,'Güncel kaynak');
+  assert.equal(report.steps[1].action,'Removed CAP action');
+  assert.match(report.steps[1].reportSource,/kayıtlı değer/i);
+  assert.equal(report.pqs[1].question,'Pinned catalogue wording');
+  assert.equal(JSON.stringify(recordedVisit),before);
+});
+check('older official records may explicitly fetch live CAP steps without importing another PQ',()=>{
+  const visit={...recordedVisit,scope:{...recordedVisit.scope,steps:[]}};
+  assert.equal(ctx.buildVisitReportScope(visit).steps.length,0);
+  assert.equal(ctx.buildVisitReportScope(visit,'current').steps.length,0);
+  const report=ctx.buildVisitReportScope(visit,'current',{includeCurrentPqSteps:true});
+  assert.deepEqual(Array.from(report.steps,r=>r.pq),['1.029']);
+  assert.match(report.steps[0].reportSource,/kayıtlı kapsam dışında/);
+});
 console.log(`VISIT SCOPE TEST RESULT: ${passed} PASS / 0 FAIL`);

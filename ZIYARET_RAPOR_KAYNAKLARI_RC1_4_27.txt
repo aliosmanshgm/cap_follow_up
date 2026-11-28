@@ -1,0 +1,14 @@
+CAP Follow Up RC1.4.27
+27 Kasım 2026
+
+Kapsam kaynağını seçme
+
+• Hazırlık çalışma kâğıdı, iç ziyaret raporları ve ICAO ziyaret raporlarında varsayılan kaynak Kaydedilmiş ziyaret kapsamıdır. Sonradan yüklenen CAP dosyaları, kaydedilmiş PQ metnini, CAP adımını veya kanıt referansını rapor içinde değiştirmez. Yeni bir ziyaret seçtiğinizde varsayılan kaynak yeniden kullanılır.
+• Güncel kaynakla karşılaştırma, kaydedilmiş kapsamı güncel PQ ve CAP kaynaklarıyla karşılaştırır. Eşleşmeyen satırlar kayıtlı değer etiketiyle gösterilir. ICAO çıktısında seçili PQ’ların güncel ek CAP adımları da kapsam dışı etiketiyle görülebilir.
+• İç ziyaret raporu önizlemesinde CAP adımları görülebilir. ICAO detay PDF ve Word dosyalarına CAP adımları ve kaynakları bölümü eklendi. Kaynak tarihi ve dosya adı, ziyaret veya CAP kaydında mevcut olduklarında çıktıda gösterilir.
+• Rapor kapsamı kaynağı seçimi PQ ve CAP bilgilerine uygulanır. Ziyaret sonuçları, itirazlar ve takip bilgileri kendi kayıtlarının son durumunu kullanır. Kapsamı bilinçli olarak yeniden kaydettiğinizde rapor yeni kaydedilmiş kapsamı esas alır.
+• Ziyaret kapsamına CAP adımı kaydedilmemiş eski kayıtlar için güncel CAP adımları, ICAO raporunun karşılaştırma seçeneğinde izlenebilir.
+
+Dağıtım
+
+ZIP içindeki cap_follow_up klasörünün içeriğini mevcut proje klasörüne kopyalayın. Uygulamayı Ctrl+F5 ile açın ve RC1.4.27 rozetini kontrol edin. 283 otomatik test ve 51 statik kontrol geçti. Temsili Firebase verisiyle üretilen 12 PDF, Word ve Excel dosyasının içeriği doğrulandı.

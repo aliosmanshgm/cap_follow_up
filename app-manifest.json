@@ -1,6 +1,6 @@
 {
   "app": "USOAP CMA CAP Takip",
-  "version": "1.0.0-rc1.4.26",
+  "version": "1.0.0-rc1.4.27",
   "baseline": "index_visit_hub_pq_version_database(2).html",
   "buildDate": "2026-11-27",
   "features": [
@@ -168,7 +168,9 @@
     "official-satisfactory-pqs-in-visit-results",
     "shared-visit-workflow-selection",
     "active-visit-screen-realtime-rendering",
-    "visit-scope-session-drafts"
+    "visit-scope-session-drafts",
+    "visit-report-saved-scope-default",
+    "visit-report-current-source-comparison"
   ],
   "architecture": {
     "index": "index.html",
@@ -205,6 +207,6 @@
     ]
   },
   "releaseChannel": "release-candidate",
-  "previousVersion": "1.0.0-rc1.4.25",
-  "cacheTag": "20261127-v1.0-rc1.4.26"
+  "previousVersion": "1.0.0-rc1.4.26",
+  "cacheTag": "20261127-v1.0-rc1.4.27"
 }
