@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const ctx={console};ctx.window=ctx;vm.createContext(ctx);vm.runInContext(fs.readFileSync(new URL('../js/modules/info-note.js',import.meta.url),'utf8'),ctx);
+const doc={title:'ICAO durum değerlendirmesi',info:{recipient:'Bakanlık Makamı',preparedBy:'SHGM',date:'28 Kasım 2026',summary:'Güncel CAP ve EI durumu'},blocks:[{kind:'heading',text:'Durum özeti'},{kind:'table',headers:['Alan','Sonuç'],rows:[['LEG','%86,36']]},{kind:'heading',text:'İtirazlar'},{kind:'paragraph',text:'LONG_OBJECTION_TEXT < & >'}]};
+const fields=ctx.InfoNote.metadata(doc);
+assert.deepEqual(Array.from(fields,row=>row[0]),['Konu','Arz Edildiği/Gönderildiği Yer Makam','Hazırlayan Birim/Kurum','Hazırlanış Tarihi']);
+assert.equal(fields[1][1],'Bakanlık Makamı');assert.equal(ctx.InfoNote.sections(doc).length,2);
+console.log('PASS the supplied information note field order and numbered sections');
+const preview=ctx.InfoNote.preview(doc),pdf=ctx.InfoNote.pdfDefinition(doc,'logo'),excel=JSON.stringify(ctx.InfoNote.excelRows(doc));
+assert.equal(pdf.pageOrientation,'portrait');assert.equal(pdf.pageSize,'A4');
+for(const value of ['ICAO durum değerlendirmesi','Bakanlık Makamı','SHGM','%86,36','LONG_OBJECTION_TEXT'])for(const body of [preview,JSON.stringify(pdf),excel])assert.ok(body.includes(value),value);
+assert.ok(preview.includes('&lt; &amp; &gt;'));assert.equal(preview.includes('LONG_OBJECTION_TEXT < & >'),false);
+console.log('PASS PDF preview and Excel retain the same scope, metadata and full detail safely');
+console.log('INFO NOTE TEST RESULT: 2 PASS / 0 FAIL');

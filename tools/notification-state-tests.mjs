@@ -62,3 +62,14 @@ await check('signing out clears per-user notification state',()=>{
     authListener(null);assert.equal(row().uiState.read,false);assert.equal(row().uiState.snoozed,false);
 });
 console.log(`NOTIFICATION STATE TEST RESULT: ${passed} PASS / 0 FAIL`);
+let calls=0;
+const table={innerHTML:''},pageStatus={textContent:''};
+const controls={notificationTableBody:table,notificationPageStatus:pageStatus};
+ctx.document.getElementById=id=>controls[id]||(id==='tab-notifications'?{}:null);
+ctx.getActionCenterTasks=()=>{calls++;return Array.from({length:2500},(_,i)=>({...task,key:'task-'+i,title:'Task '+i}));};
+ctx.renderNotificationCenter();assert.equal(calls,1);assert.equal((table.innerHTML.match(/class="notification-row /g)||[]).length,100);
+assert.match(pageStatus.textContent,/1 \/ 25/);
+ctx.changeNotificationPage(1);assert.match(pageStatus.textContent,/2 \/ 25/);
+assert.equal(ctx.getNotificationCenterRows().length,2500);
+console.log('PASS one task calculation per render, bounded DOM rows and complete export model');
+console.log('NOTIFICATION PERFORMANCE TEST RESULT: 1 PASS / 0 FAIL');

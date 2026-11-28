@@ -1,0 +1,52 @@
+CAP Follow Up RC1.4.31
+28 Kasım 2026
+
+1. ICAO PQ Veri Tabanı
+
+Katalog ve sürüm karşılaştırmasında önce Alan / SSP seçilir. Sürüm / Revizyon listeleri yalnız seçilen alanın kayıtlarını gösterir. Alan seçimi sürüm değiştiğinde kaybolmaz. Katalog kartından ve bir PQ bağlantısından doğrudan açma akışları korunur.
+
+2. EI değerlendirme ekranlarının tekilleştirilmesi
+
+EI & Değerlendirme ekranı, Değerlendirme Ayrıntıları ve PQ Etkisi başlığıyla korunmuştur. Dönem seçimi, alan farkı, değişen PQ’lar ve sürüm/payda değişiminin karşılaştırılabilirliğini açıklayan ayrıntılar burada bulunur. Dashboard ile tekrar eden dört genel KPI ve son değerlendirme sonrası özet ana görünümden çıkarılmıştır. Bu ekranın ayrı kalması, EI değişiminin nedenini PQ düzeyinde inceleyebilmek içindir.
+
+3. Genel ve Alan Bazında Hedef Tablosu
+
+CMAA başlangıcı ve CMAA → OSVA → ICVM gibi ziyaret aşamaları Dashboard ile aynı ICAO kayıtlarından alınır. Daha sonraki EI değeri CMAA başlangıcı yerine kullanılmaz. Her ziyaretin statüsü, tarihi ve alan değeri gösterilir. Taslak ziyaret ayrı sütundur. Aynı ziyarette nihai sonuç varsa önceki taslak tekrar eklenmez. Kapsam dışı alanlarda Valide edilmedi notu yer alır.
+
+Belirsiz Mevcut EI sütunu Resmî EI olarak adlandırılmıştır. CAP adayları dahil EI ve teorik tavan ayrıca gösterilir. CAP hedef tarihleri, bütün ilgili adımların tamamlanması ve başarılı ICAO validasyonu varsayımına dayanır. Tarih eksikliği, kapsam yetersizliği ve kaynak eksikliği ayrı açıklanır. Eksik veri sıfır EI olarak gösterilmez.
+
+Hedef simülatörleri, kök neden görünümü ve PDF/Excel çıktıları da aynı kaynağı kullanır. Özel analiz raporundaki EI oranları ortak resmî kaynak ve uygun NS PQ’ların CAP projeksiyonuyla eşleştirilmiştir.
+
+4. EI Yol Haritası
+
+Arşiv Bazlı Katmanlı Görünüm grafiği kaldırılmıştır. CAP arşivleri tek başına resmî ICAO ziyaret tarihçesi oluşturmaz. Trend & Kıyaslama ekranında iki arşiv arasındaki CAP değişimi korunur. Resmî EI ve ziyaret aşamaları için Dashboard bağlantısı bulunur.
+
+5. CAP Portföyü
+
+Portföy arayüzü yenilenmiştir. Seçili kapsamın PQ/adım sayısı, CAP adımları tamamlanan PQ’lar, açık çalışma ve gecikme riski dört kartta gösterilir. Geçişler, ilerleme satırları ve ayrıntı düğmeleri sadeleştirilmiştir. CAP tamamlanma etiketi, ICAO nihai kapanışından ayrı ifade edilir. Mevcut notlar, filtreler ve ayrıntı işlemleri korunur.
+
+6. Ziyaret takvimi
+
+Takvimde yalnız iç ziyaretleri alan filtre kaldırılmıştır. ICAO resmî ziyaretleri de planlanan/gerçekleşen tarihlerinde listelenir. Nihai, taslak ve planlanan ziyaret bilgisi başlıkta görünür. Alan, birim ve dönem filtreleri uygulanmaya devam eder.
+
+7. Bildirim Merkezi
+
+Yavaşlığa yol açan tekrar görev hesaplamaları kaldırılmıştır. Bir bildirim çiziminde görev listesi bir kez hazırlanır. Gizli bildirim tablosu tekrar oluşturulmaz. Aktif liste 100’er kayıtla sayfalanır; arama ve filtreler tüm bildirimlerde çalışır. Excel/PDF dışa aktarımı seçili filtrenin bütün kayıtlarını kullanır.
+
+2.500 temsili hazır görevle yapılan tarayıcı ölçümünde listeyi hazırlama yaklaşık 8–14 ms sürdü. Ekranda 100 satır oluşturuldu ve görev kaynağı bir kez okundu. Bu ölçüm canlı Firebase ağ gecikmesini içermez.
+
+8. Bilgi notu formatı
+
+Yüklediğiniz Bilgi Notu Formatı.docx şablonu uygulamaya dahil edilmiştir. Raporlama Merkezi paketlerinde ve Özel Analiz Raporu’nda PDF, Word ve Excel için Bakanlık logosu, BİLGİ NOTU başlığı, Konu, Arz Edildiği/Gönderildiği Yer Makam, Hazırlayan Birim/Kurum, Hazırlanış Tarihi, ÖZET ve numaralı bölümler kullanılır. A4 dikey düzen ve sayfa numaraları bulunur.
+
+Raporlama Merkezi’ndeki Bilgi Notu Künyesi bölümünden makamı, hazırlayan birimi ve özeti düzenleyebilirsiniz. Özet boş bırakılırsa rapor verisinden hazırlanır. Başlık alanı Konu değerini belirler. Excel’de ilk sayfa logolu ve biçimlendirilmiş Bilgi Notu’dur; ayrıntılı veri sayfaları yanında tutulur. Word dosyası düzenlenebilir durumdadır.
+
+Kurulum
+
+ZIP içindeki cap_follow_up klasörünün bütün içeriğini mevcut proje klasörüne kopyalayın. Yeni assets/info-note ve assets/fonts klasörlerini de dahil edin. Ctrl+F5 ile açıp RC1.4.31 rozetini kontrol edin. Yeni Firebase kuralı veya veri taşıması gerekmez. Önceki sürümlerin düzeltmeleri dahildir.
+
+Doğrulama
+
+20 test dosyasında 329 başarılı test ve 51 başarılı statik kontrol alındı. Alan–sürüm akışı, doğrudan PQ açma, resmî/taslak hedef sütunları, simülatörler, ICAO takvimi, CAP ayrıntıları, bildirim sayfalaması ve mevcut CAP aktarım/arşivleme işlemleri tarayıcıda kontrol edildi.
+
+Kayıtlı/güncel kapsam için altı PDF/DOCX/XLSX, özel analiz için üç bilgi notu ve hedefler için PDF/Excel üretildi. Çıktı içerikleri, XML bütünlüğü, alan filtreleri ve Excel logo/biçim ayarları doğrulandı. Word ve Excel dosyaları LibreOffice ile açılıp PDF’ye çevrilerek düzen incelendi. Testler temsili Firebase/Drive servisleriyle yapıldı. Canlı veritabanı ve yayın ortamı değiştirilmedi.

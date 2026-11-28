@@ -1,6 +1,6 @@
 {
   "app": "USOAP CMA CAP Takip",
-  "version": "1.0.0-rc1.4.30",
+  "version": "1.0.0-rc1.4.31",
   "baseline": "index_visit_hub_pq_version_database(2).html",
   "buildDate": "2026-11-28",
   "features": [
@@ -179,7 +179,14 @@
     "reporting-package-visit-scope-source-selector",
     "session-scoped-drive-connection-and-document-cache",
     "coalesced-drive-metadata-loading",
-    "interrupted-cap-import-session-guard"
+    "interrupted-cap-import-session-guard",
+    "area-first-pq-edition-selection",
+    "assessment-impact-focused-detail",
+    "source-aligned-visit-goal-matrix",
+    "cap-portfolio-refreshed-interface",
+    "official-visits-in-management-calendar",
+    "batched-paginated-notification-rendering",
+    "ministry-information-note-pdf-word-excel"
   ],
   "architecture": {
     "index": "index.html",
@@ -211,11 +218,14 @@
       "js/modules/notification-center.js",
       "js/modules/reporting-center.js",
       "js/modules/dashboard-overview.js",
+      "js/modules/ei-goals.js",
       "js/services/native-docx-writer.js",
+      "js/modules/info-note.js",
       "js/modules/icao-visit-report.js"
-    ]
+    ],
+    "reportTemplate": "assets/info-note/template.docx"
   },
   "releaseChannel": "release-candidate",
-  "previousVersion": "1.0.0-rc1.4.29",
-  "cacheTag": "20261128-v1.0-rc1.4.30"
+  "previousVersion": "1.0.0-rc1.4.30",
+  "cacheTag": "20261128-v1.0-rc1.4.31"
 }

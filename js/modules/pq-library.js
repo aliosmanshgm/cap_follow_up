@@ -257,10 +257,8 @@
     function openPqDbAreaCompare(area){
         const rows=pqDbAreaRows(area),ctx=pqDbAreaActiveContext(area,rows),row=ctx.current;if(!row)return;
         setPqDbView('compare');
-        const target=document.getElementById('pqDbCompareTarget');if(target)target.value=row.editionKey;
-        pqDbCompareTargetChanged(false);
-        const areaSel=document.getElementById('pqDbCompareArea');if(areaSel&&[...areaSel.options].some(o=>o.value===area))areaSel.value=area;
-        pqDbCompareTargetChanged();
+        fillPqDbSelect('pqDbCompareArea',catalogAreas().map(a=>({value:a,label:a})),area);
+        pqDbCompareAreaChanged(true,row.editionKey);
     }
     window.openPqDbAreaCompare=openPqDbAreaCompare;
     function renderPqDbVersions(){
@@ -303,7 +301,12 @@
         const detail=`<section class="pqdb-area-detail area-${escapeHtml(area.toLowerCase())}"><div class="pqdb-area-detail-head"><div class="pqdb-area-detail-title"><span class="pqdb-area-detail-icon">${m.icon}</span><div><div class="pqdb-area-detail-code">${escapeHtml(area)} <span>${escapeHtml(m.range)}</span></div><h4>${escapeHtml(m.name)}</h4></div></div><div class="pqdb-area-detail-actions"><button type="button" class="btn-outline" onclick="openPqDbAreaCatalog('${escapeHtml(area)}')" ${rows.length?'':'disabled'}>📋 Aktif Kataloğu Aç</button><button type="button" class="btn-outline" onclick="openPqDbAreaCompare('${escapeHtml(area)}')" ${rows.length>1?'':'disabled'}>🔀 Sürüm Kıyasla</button><button type="button" onclick="document.getElementById('pqDbDocxInput').click()">📄 Yeni DOCX</button></div></div>${rows.length?`<div class="pqdb-area-detail-summary"><span><b>${ctx.pqs.length}</b> Aktif PQ</span><span><b>${ctx.onSite}</b> On-site</span><span><b>${ctx.offSite}</b> Off-site</span><span><b>${ctx.ppq}</b> PPQ</span><span><b>${ctx.amendmentStats.revisedCount}</b> Revised (Değişiklik)</span><span><b>${ctx.amendmentStats.mergedCount}</b> Merged (Birleştirilmiş)</span><span><b>${ctx.amendmentStats.newCount}</b> New (Yeni)</span><span><b>${ctx.amendmentStats.noChangeCount}</b> No change (Değişmedi)</span><span><b>${ctx.amendmentStats.deletedCount}</b> Deleted (Silindi)</span>${ctx.amendmentStats.unknownCount?`<span><b>${ctx.amendmentStats.unknownCount}</b> Sınıflandırılmadı</span>`:''}<span><b>${rows.length}</b> Sürüm/revizyon kaydı</span></div>`:''}<div class="pqdb-area-detail-body">${detailBody}</div></section>`;
         grid.innerHTML=`<div class="pqdb-area-card-grid">${cards}</div>${detail}`;
     }
-    function openPqDbEdition(key,area){setPqDbView('catalog');const sel=document.getElementById('pqDbCatalogEdition');if(sel)sel.value=key;pqDbCatalogEditionChanged(false);const areaSel=document.getElementById('pqDbCatalogArea');if(areaSel&&area&&[...areaSel.options].some(o=>o.value===area))areaSel.value=area;pqDbCatalogEditionChanged();}
+    function openPqDbEdition(key,area){
+        const selected=document.getElementById('pqDbCatalogArea');
+        fillPqDbSelect('pqDbCatalogArea',catalogAreas().map(a=>({value:a,label:a})),area);
+        if(selected&&area)selected.value=area;
+        pqDbCatalogAreaChanged(false,key);setPqDbView('catalog');
+    }
     window.openPqDbEdition=openPqDbEdition;
 
     async function openPqDbQuestion(pq,area,options={}){
@@ -315,10 +318,7 @@
         const search=document.getElementById('pqDbCatalogSearch');
         ['pqDbCatalogMode','pqDbCatalogCe','pqDbCatalogPpq'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='all';});
         if(ref){
-            const edition=document.getElementById('pqDbCatalogEdition');if(edition)edition.value=ref.edition.key;
-            pqDbCatalogEditionChanged(false);
-            const selectedArea=document.getElementById('pqDbCatalogArea');if(selectedArea)selectedArea.value=ref.pq.area||ref.areaData.area||area;
-            pqDbCatalogEditionChanged(false);
+            openPqDbEdition(ref.edition.key,ref.pq.area||ref.areaData.area||area);
             if(search)search.value=ref.pq.pq;
             pqDbSelectedPq=ref.pq.pq;setPqDbView('catalog');
             return ref;
@@ -335,19 +335,31 @@
     function setPqDbView(view){pqDbView=['versions','catalog','compare','linkage'].includes(view)?view:'versions';document.querySelectorAll('#pqDbModebar [data-pqdb-view]').forEach(b=>b.classList.toggle('active',b.dataset.pqdbView===pqDbView));['versions','catalog','compare','linkage'].forEach(v=>{const e=document.getElementById('pqDbView'+v.charAt(0).toUpperCase()+v.slice(1));if(e)e.classList.toggle('active',v===pqDbView);});if(view==='versions')renderPqDbVersions();if(view==='catalog')renderPqDbCatalog();if(view==='compare')renderPqDbComparison();if(view==='linkage')renderPqDbLinkage();}
     window.setPqDbView=setPqDbView;
 
-    function populatePqDbSelectors(){
-        const eds=pqDbEditionEntries();const fill=(id,opts,current)=>{const el=document.getElementById(id);if(!el)return;const prev=current||el.value;el.innerHTML=opts.map(o=>`<option value="${escapeHtml(o.value)}">${escapeHtml(o.label)}</option>`).join('');if(opts.some(o=>o.value===prev))el.value=prev;};
-        fill('pqDbCatalogEdition',eds.map(e=>({value:e.key,label:pqDbEditionLabel(e)})));
-        fill('pqDbCompareTarget',eds.map(e=>({value:e.key,label:pqDbEditionLabel(e)})));
-        pqDbCatalogEditionChanged(false);pqDbCompareTargetChanged(false);
+    function fillPqDbSelect(id,options,preferred){
+        const el=document.getElementById(id);if(!el)return;
+        const prev=preferred||el.value;
+        el.innerHTML=options.map(o=>`<option value="${escapeHtml(o.value)}">${escapeHtml(o.label)}</option>`).join('');
+        if(options.some(o=>o.value===prev))el.value=prev;
     }
+    function catalogAreas(){return [...new Set(pqDbEditionEntries().flatMap(e=>pqDbAreaEntries(e).map(a=>a.area)))].sort((a,b)=>PQDB_AREAS.indexOf(a)-PQDB_AREAS.indexOf(b));}
+    function populatePqDbSelectors(){
+        fillPqDbSelect('pqDbCatalogArea',catalogAreas().map(area=>({value:area,label:area})));
+        pqDbCatalogAreaChanged(false);
+        fillPqDbSelect('pqDbCompareArea',catalogAreas().map(area=>({value:area,label:area})));
+        pqDbCompareAreaChanged(false);
+    }
+    function pqDbCatalogAreaChanged(render=true,preferredEdition=''){
+        const area=document.getElementById('pqDbCatalogArea')?.value||'';
+        const editions=pqDbEditionEntries().filter(e=>e.areas?.[area]);
+        fillPqDbSelect('pqDbCatalogEdition',editions.map(e=>({value:e.key,label:pqDbEditionLabel(e)})),preferredEdition);
+        pqDbCatalogEditionChanged(render);
+    }
+    window.pqDbCatalogAreaChanged=pqDbCatalogAreaChanged;
     function pqDbCatalogEditionChanged(render=true){
-        const eds=pqDbEditionEntries(),key=(document.getElementById('pqDbCatalogEdition')||{}).value||(eds[0]||{}).key||'',edition=((icaoPqLibrary.editions||{})[key])||{},areas=pqDbAreaEntries(edition);
-        const a=document.getElementById('pqDbCatalogArea');
-        if(a){const prev=a.value;a.innerHTML=areas.map(x=>`<option value="${escapeHtml(x.area)}">${escapeHtml(x.area)}</option>`).join('');if(areas.some(x=>x.area===prev))a.value=prev;}
-        const selectedArea=(a&&a.value)||((areas[0]||{}).area)||'',areaData=((edition.areas||{})[selectedArea])||null;
+        const key=document.getElementById('pqDbCatalogEdition')?.value||'',area=document.getElementById('pqDbCatalogArea')?.value||'';
+        const areaData=icaoPqLibrary.editions?.[key]?.areas?.[area]||null;
         const controls=new Set(pqDbPqList(areaData).map(pqDbControlValue).filter(Boolean)),ce=document.getElementById('pqDbCatalogCe');
-        if(ce){const prev=ce.value,isSsp=selectedArea==='SSP',label=ce.previousElementSibling;if(label)label.textContent=isSsp?'SSP Bileşeni':'CE';ce.innerHTML=`<option value="all">${isSsp?'Tüm SSP Bileşenleri':"Tüm CE'ler"}</option>`+[...controls].sort().map(x=>`<option>${escapeHtml(x)}</option>`).join('');if([...ce.options].some(o=>o.value===prev))ce.value=prev;}
+        if(ce){const prev=ce.value,isSsp=area==='SSP',label=ce.previousElementSibling;if(label)label.textContent=isSsp?'SSP Bileşeni':'CE';ce.innerHTML=`<option value="all">${isSsp?'Tüm SSP Bileşenleri':"Tüm CE'ler"}</option>`+[...controls].sort().map(x=>`<option>${escapeHtml(x)}</option>`).join('');if([...ce.options].some(o=>o.value===prev))ce.value=prev;}
         if(render)renderPqDbCatalog();
     }
     window.pqDbCatalogEditionChanged=pqDbCatalogEditionChanged;
@@ -370,9 +382,18 @@
         el.innerHTML=`<div class="pqdb-detail"><div class="pqdb-detail-head"><div><h4>PQ ${escapeHtml(p.pq)}</h4><div class="visit-pq-ref-chips"><span class="visit-pq-ref-chip">${escapeHtml(p.assessmentMode||'-')}</span><span class="visit-pq-ref-chip">${escapeHtml(pqDbControlValue(p)||'-')}</span><span class="visit-pq-ref-chip">PPQ: ${p.ppq?'Yes':'No'}</span>${p.changeType?`<span class="pqdb-badge ${pqDbChangeClass(p.changeType)}">${escapeHtml(p.changeType)}</span>`:''}</div></div>${sourceAction}</div><div class="pqdb-detail-grid"><div class="pqdb-detail-item"><b>Alan</b><span>${escapeHtml(p.area||area||'-')}</span></div><div class="pqdb-detail-item"><b>On/Off-site</b><span>${escapeHtml(p.assessmentMode||'-')}</span></div><div class="pqdb-detail-item"><b>${escapeHtml(pqDbControlLabel(p))}</b><span>${escapeHtml(pqDbControlValue(p)||'-')}</span></div><div class="pqdb-detail-item"><b>PPQ</b><span>${p.ppq?'Yes':'No'}</span></div><div class="pqdb-detail-item"><b>PQ Concept</b><span class="pqdb-mono">${escapeHtml(p.conceptId||'-')}</span></div><div class="pqdb-detail-item"><b>PQ Instance</b><span class="pqdb-mono">${escapeHtml(p.instanceId||'-')}</span></div></div>${p.lineage?`<div class="pqdb-text-block lineage"><h5>🔗 Sürüm Lineage</h5><div>${escapeHtml([`İlişki: ${p.lineage.relation||'-'}`,(p.lineage.previousPqs||[]).length?`Önceki PQ: ${(p.lineage.previousPqs||[]).join(', ')}`:'',p.lineage.inheritedFromConceptId?`Concept devamı: ${p.lineage.inheritedFromConceptId}`:'',(p.lineage.parentConceptIds||[]).length?`Birleşen concept: ${(p.lineage.parentConceptIds||[]).join(', ')}`:''].filter(Boolean).join('\n'))}</div></div>`:''}<div class="pqdb-text-block"><h5>Protocol Question</h5><div>${escapeHtml(p.question||'-')}</div></div><div class="pqdb-text-block"><h5>Guidance for Review of Evidence</h5><div>${escapeHtml(p.guidance||'-')}</div></div>${p.auditorNote?`<div class="pqdb-text-block auditor"><h5>⚠️ Note(s) to the auditor</h5><div>${escapeHtml(p.auditorNote)}</div></div>`:''}<div class="pqdb-text-block"><h5>ICAO References</h5><div>${escapeHtml(p.references||'-')}</div></div>${p.changeType||p.changeDescription?`<div class="pqdb-text-block amendment"><h5>🔀 Summary of Amendments</h5><div>${escapeHtml([p.previousPq?`Önceki PQ: ${p.previousPq}`:'',p.changeType||'',p.changeDescription||''].filter(Boolean).join('\n'))}</div></div>`:''}</div>`;
     }
 
+    function pqDbCompareAreaChanged(render=true,preferred=''){
+        const area=document.getElementById('pqDbCompareArea')?.value||'';
+        fillPqDbSelect('pqDbCompareTarget',pqDbEditionEntries().filter(e=>e.areas?.[area]).map(e=>({value:e.key,label:pqDbEditionLabel(e)})),preferred);
+        pqDbCompareTargetChanged(render);
+    }
+    window.pqDbCompareAreaChanged=pqDbCompareAreaChanged;
     function pqDbCompareTargetChanged(render=true){
-        const eds=pqDbEditionEntries(),targetKey=(document.getElementById('pqDbCompareTarget')||{}).value||(eds[0]||{}).key||'',target=((icaoPqLibrary.editions||{})[targetKey])||{},areas=pqDbAreaEntries(target),areaSel=document.getElementById('pqDbCompareArea');if(areaSel){const prev=areaSel.value;areaSel.innerHTML=areas.map(a=>`<option value="${escapeHtml(a.area)}">${escapeHtml(a.area)}</option>`).join('');if(areas.some(a=>a.area===prev))areaSel.value=prev;}
-        const area=(areaSel||{}).value||(areas[0]||{}).area||'',areaData=((target.areas||{})[area])||{},prevYear=(areaData.amendmentMeta||{}).previousYear;const base=document.getElementById('pqDbCompareBase');if(base){const old=base.value;let opts=[];if(prevYear)opts.push({value:`summary:${prevYear}`,label:`ICAO Summary of Amendments (${prevYear} → ${target.year||'?'})`});opts.push(...eds.filter(e=>e.key!==targetKey).map(e=>({value:e.key,label:pqDbEditionLabel(e)})));base.innerHTML=opts.map(o=>`<option value="${escapeHtml(o.value)}">${escapeHtml(o.label)}</option>`).join('');if(opts.some(o=>o.value===old))base.value=old;}
+        const area=document.getElementById('pqDbCompareArea')?.value||'',targetKey=document.getElementById('pqDbCompareTarget')?.value||'',target=icaoPqLibrary.editions?.[targetKey]||{},areaData=target.areas?.[area]||{},prevYear=areaData.amendmentMeta?.previousYear;
+        const options=[];
+        if(prevYear)options.push({value:`summary:${prevYear}`,label:`ICAO Summary of Amendments (${prevYear} → ${target.year||'?'})`});
+        options.push(...pqDbEditionEntries().filter(e=>e.key!==targetKey&&e.areas?.[area]).map(e=>({value:e.key,label:pqDbEditionLabel(e)})));
+        fillPqDbSelect('pqDbCompareBase',options);
         if(render)renderPqDbComparison();
     }
     window.pqDbCompareTargetChanged=pqDbCompareTargetChanged;

@@ -31,7 +31,10 @@
   const safeKey=v=>String(v||'').replace(/[^A-Za-z0-9_-]+/g,'_').slice(0,220);
   const nowIso=()=>new Date().toISOString();
   const actor=()=>{const a=auth(),u=a&&a.currentUser;return u?{uid:u.uid||'',email:u.email||'',displayName:u.displayName||''}:{uid:'',email:'',displayName:''};};
-  const tasks=()=>typeof window.getActionCenterTasks==='function'?window.getActionCenterTasks():[];
+  let taskBatch=null,page=1,lastFilter='';
+  const PAGE_SIZE=100;
+  const tasks=()=>taskBatch||(typeof window.getActionCenterTasks==='function'?window.getActionCenterTasks():[]);
+  function batch(fn){if(taskBatch)return fn();taskBatch=typeof window.getActionCenterTasks==='function'?window.getActionCenterTasks():[];try{return fn();}finally{taskBatch=null;}}
   const levelRank=l=>LEVELS[l]?.rank||0;
   const isOpen=t=>t&&t.status!=='completed';
   const taskDue=t=>text(t.followUpDate||t.targetDate||'');
@@ -130,7 +133,7 @@
   });}
 
   function actionSummary(){const rows=tasks().filter(isOpen);return{open:rows.length,overdue:rows.filter(t=>t.timing&&t.timing.code==='overdue').length,today:rows.filter(t=>t.timing&&t.timing.code==='today').length,external:rows.filter(t=>t.status==='external_wait').length,verification:rows.filter(t=>t.status==='verification').length,critical:rows.filter(t=>t.priority==='critical').length};}
-  function summary(){const rows=enrichedNotifications(),active=rows.filter(n=>!n.uiState.dismissed&&!n.uiState.snoozed),unread=active.filter(n=>!n.uiState.read);return{total:rows.length,active:active.length,unread:unread.length,critical:active.filter(n=>n.level==='critical').length,high:active.filter(n=>n.level==='high').length,today:active.filter(n=>n.timing&&n.timing.code==='today').length,snoozed:rows.filter(n=>n.uiState.snoozed).length,dismissed:rows.filter(n=>n.uiState.dismissed).length};}
+  function summary(rows=enrichedNotifications()){const active=rows.filter(n=>!n.uiState.dismissed&&!n.uiState.snoozed),unread=active.filter(n=>!n.uiState.read);return{total:rows.length,active:active.length,unread:unread.length,critical:active.filter(n=>n.level==='critical').length,high:active.filter(n=>n.level==='high').length,today:active.filter(n=>n.timing&&n.timing.code==='today').length,snoozed:rows.filter(n=>n.uiState.snoozed).length,dismissed:rows.filter(n=>n.uiState.dismissed).length};}
 
   function quickMatch(n){const s=n.uiState;if(state.quickView==='all')return !s.dismissed&&!s.snoozed;if(state.quickView==='unread')return !s.dismissed&&!s.snoozed&&!s.read;if(state.quickView==='critical')return !s.dismissed&&!s.snoozed&&['critical','high'].includes(n.level);if(state.quickView==='today')return !s.dismissed&&!s.snoozed&&n.timing&&n.timing.code==='today';if(state.quickView==='snoozed')return s.snoozed;if(state.quickView==='dismissed')return s.dismissed;return !s.dismissed&&!s.snoozed;}
   function filterRows(rows){const level=(document.getElementById('notificationLevelFilter')||{}).value||'all',source=(document.getElementById('notificationSourceFilter')||{}).value||'all',q=text((document.getElementById('notificationSearch')||{}).value).toLocaleLowerCase('tr');return rows.filter(quickMatch).filter(n=>level==='all'||n.level===level).filter(n=>source==='all'||n.sourceType===source).filter(n=>!q||[n.title,n.message,n.description,n.area,n.pq,SOURCE_LABELS[n.sourceType]].join(' ').toLocaleLowerCase('tr').includes(q));}
@@ -145,7 +148,23 @@
 
   function settingsToUi(){const s=state.settings;[['notificationEnabled','notificationsEnabled'],['notificationIncludeCritical','includeCritical'],['notificationIncludeHigh','includeHigh'],['notificationIncludeMedium','includeMedium'],['notificationIncludeInfo','includeInfo'],['notificationBrowserEnabled','browserEnabled'],['notificationWeeklyEnabled','weeklyDigestEnabled']].forEach(([id,k])=>{const e=document.getElementById(id);if(e&&!e.matches(':focus'))e.checked=!!s[k];});const map={notificationUpcomingDays:'upcomingDays',notificationBrowserMin:'browserMinLevel',notificationWeeklyDay:'weeklyDigestDay',notificationWeeklyHour:'weeklyDigestHour',notificationWeeklyEmail:'weeklyDigestEmail'};Object.entries(map).forEach(([id,k])=>{const e=document.getElementById(id);if(e&&!e.matches(':focus'))e.value=s[k]??'';});const p=document.getElementById('notificationBrowserPermission');if(p)p.textContent=typeof Notification==='undefined'?'Desteklenmiyor':Notification.permission==='granted'?'İzin verildi':Notification.permission==='denied'?'Engellendi':'İzin bekliyor';}
   function renderDigest(){const wrap=document.getElementById('notificationDigestPanel'),ta=document.getElementById('notificationDigestText');if(!wrap||!ta)return;wrap.style.display=state.digestVisible?'block':'none';if(state.digestVisible)ta.value=buildWeeklyDigestText();}
-  function render(){const rows=enrichedNotifications(),sum=summary();renderNavBadge(sum);renderDashboard(sum);if(!document.getElementById('tab-notifications'))return;renderKpis(sum);renderQuick();renderRows(filterRows(rows));settingsToUi();renderDigest();const info=document.getElementById('notificationContext');if(info)info.innerHTML=`<b>${sum.active}</b> aktif bildirim · <b>${sum.unread}</b> okunmamış · bildirimler Aksiyon Merkezi verisinden anlık türetilir; yalnız okundu/ertele/kapat tercihleri Firebase'e kaydedilir.`;maybeBrowserNotify(rows);}
+  function render(){return batch(()=>{
+    const rows=enrichedNotifications(),sum=summary(rows);renderNavBadge(sum);
+    if(document.getElementById('tab-dashboard')?.classList?.contains('active'))renderDashboard(sum);
+    maybeBrowserNotify(rows);
+    const tab=document.getElementById('tab-notifications');
+    if(!tab||tab.classList&&!tab.classList.contains('active'))return;
+    renderKpis(sum);renderQuick();
+    const filtered=filterRows(rows),signature=[state.quickView,...['notificationLevelFilter','notificationSourceFilter','notificationSearch'].map(id=>document.getElementById(id)?.value||'')].join('|');
+    if(signature!==lastFilter){page=1;lastFilter=signature;}
+    const pages=Math.max(1,Math.ceil(filtered.length/PAGE_SIZE));page=Math.min(Math.max(1,page),pages);
+    renderRows(filtered.slice((page-1)*PAGE_SIZE,page*PAGE_SIZE));
+    setText('notificationPageStatus',`${filtered.length} bildirim · Sayfa ${page} / ${pages}`);
+    const prev=document.getElementById('notificationPagePrev'),next=document.getElementById('notificationPageNext');if(prev)prev.disabled=page===1;if(next)next.disabled=page===pages;
+    settingsToUi();renderDigest();
+    const info=document.getElementById('notificationContext');if(info)info.textContent=`${sum.active} aktif · ${sum.unread} okunmamış`;
+  });}
+  window.changeNotificationPage=delta=>{page+=delta;render();};
 
   async function userUpdate(path,payload){const d=db(),u=auth()&&auth().currentUser;if(!d||!u)throw new Error('Yetkili giriş gereklidir.');return d.ref(`${ROOT}/users/${u.uid}/${path}`).update(payload);}
   function findNotification(key){return enrichedNotifications().find(n=>n.key===key)||null;}
@@ -180,7 +199,7 @@
   function selfCheck(){const sum=summary(),result={passed:!!document.getElementById('tab-notifications')&&typeof window.getActionCenterTasks==='function',moduleVersion:MODULE_VERSION,path:`${ROOT}/users/{uid}`,notifications:sum.total,active:sum.active,unread:sum.unread,browserSupport:typeof Notification!=='undefined',permission:typeof Notification!=='undefined'?Notification.permission:'unsupported'};console.log('Bildirim Merkezi öz denetimi:',result);return result;}
 
   window.renderNotificationCenter=render;
-  window.refreshNotificationCenterFromActions=render;
+  window.refreshNotificationCenterFromActions=source=>{const previous=taskBatch;if(Array.isArray(source))taskBatch=source;try{render();}finally{taskBatch=previous;}};
   window.setNotificationQuickView=setQuickView;
   window.clearNotificationFilters=clearFilters;
   window.markNotificationRead=markRead;
@@ -197,8 +216,8 @@
   window.buildWeeklyNotificationDigestText=buildWeeklyDigestText;
   window.exportNotificationCenterExcel=exportExcel;
   window.exportNotificationCenterPDF=exportPDF;
-  window.getNotificationCenterSummary=summary;
-  window.getNotificationCenterRows=enrichedNotifications;
+  window.getNotificationCenterSummary=()=>batch(()=>summary());
+  window.getNotificationCenterRows=()=>batch(enrichedNotifications);
   window.runNotificationCenterSelfCheck=selfCheck;
 
   document.addEventListener('DOMContentLoaded',()=>setTimeout(()=>{render();const a=auth();if(a)a.onAuthStateChanged(u=>u?attach():detach());setInterval(()=>{if(document.visibilityState==='visible')render();},60000);},0));

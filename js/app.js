@@ -504,6 +504,7 @@ const I18N = {
                 if(requestedTab === 'summary') document.getElementById('assessmentAreaDetail').focus();
             }
             if(tabId === 'validation-readiness' && typeof renderValidationReadiness==='function') renderValidationReadiness();
+            if(tabId === 'milestones'&&window.EiGoals){window.EiGoals.render();refreshSimulatorAreaSelects();}
             if(tabId === 'smart') updateSmartManagementPanel(getFilteredData(), window.currentAnalyticsModel || null);
             if(tabId === 'quality') setQualityView(isIntegrityView()?'integrity':'fields');
             if(tabId !== 'pq-library' && typeof window.cancelIcaoPqLibraryAutoFocus==='function') window.cancelIcaoPqLibraryAutoFocus();
@@ -569,7 +570,7 @@ const I18N = {
     // ================================================================
     // STABILIZASYON PAKETI 1
     // ================================================================
-    const APP_RELEASE = Object.freeze({version:'1.0.0-rc1.4.30',label:'v1.0 RC1.4.30',buildDate:'2026-11-28',baseline:'RC1.4.29 + Drive session and metadata loading fixes',cacheTag:'20261128-v1.0-rc1.4.30'});
+    const APP_RELEASE = Object.freeze({version:'1.0.0-rc1.4.31',label:'v1.0 RC1.4.31',buildDate:'2026-11-28',baseline:'RC1.4.30 + unified planning and information note reports',cacheTag:'20261128-v1.0-rc1.4.31'});
     const STABILIZATION_VERSION = APP_RELEASE.label;
     window.USOAP_APP_RELEASE = APP_RELEASE;
     const stabilizationState = {
@@ -762,7 +763,7 @@ const I18N = {
         add('word', 'Word okuma motoru', (typeof JSZip !== 'undefined') ? 'ok' : 'error', (typeof JSZip !== 'undefined') ? 'JSZip hazır.' : 'Word ayrıştırma kütüphanesi yüklenemedi.');
         add('charts', 'Grafik motoru', (typeof Chart !== 'undefined') ? 'ok' : 'warn', (typeof Chart !== 'undefined') ? 'Chart.js hazır.' : 'Grafik kütüphanesi yüklenemedi.');
         const assetVersionIssues = getLocalAssetVersionIssues();
-        add('release-build', 'Release / cache bütünlüğü', assetVersionIssues.length ? 'error' : 'ok', assetVersionIssues.length ? `RC1.4.30 cache etiketiyle eşleşmeyen ${assetVersionIssues.length} yerel asset: ${assetVersionIssues.slice(0,6).join(', ')}` : `${APP_RELEASE.label} · build ${APP_RELEASE.buildDate} · bütün yerel assetler ${APP_RELEASE.cacheTag}.`);
+        add('release-build', 'Release / cache bütünlüğü', assetVersionIssues.length ? 'error' : 'ok', assetVersionIssues.length ? `RC1.4.31 cache etiketiyle eşleşmeyen ${assetVersionIssues.length} yerel asset: ${assetVersionIssues.slice(0,6).join(', ')}` : `${APP_RELEASE.label} · build ${APP_RELEASE.buildDate} · bütün yerel assetler ${APP_RELEASE.cacheTag}.`);
         let storageOk=true; try{localStorage.setItem('__usoap_rc_probe','1');localStorage.removeItem('__usoap_rc_probe');}catch(_){storageOk=false;}
         add('browser-storage', 'Tarayıcı yerel depolama', storageOk ? 'ok' : 'warn', storageOk ? 'localStorage kullanılabilir.' : 'localStorage kapalı; çevrimdışı cache ve bazı tercihler kalıcı olmayabilir.');
         const originalDocMode=String(window.PQ_ORIGINAL_DOCUMENT_STORAGE_MODE||'external').toLowerCase();
@@ -6829,6 +6830,13 @@ const I18N = {
     // ZİYARET VE İÇ DENETİM - PAKET 6B: KPI, TAKVİM VE YÖNETİM PANELİ
     const VISIT_MGMT_EVENT_LABELS={visit:'Ziyaret',followup:'Takip',consultation:'Danışma',cap:'CAP hedef tarihi'};
     let visitManagementEventIndex={};
+    function getIcaoVisitPhaseLabel(v){
+        const events=typeof window.getAssessmentEventsArray==='function'?window.getAssessmentEventsArray():[];
+        const registered=[...events,...Object.values(window.icaoOfficialEiRecords||{})].some(e=>!e.isDeleted&&e.active!==false&&e.linkedVisitId===v.id&&!['draft','provisional'].includes(e.resultStatus||'official'));
+        const scope=getVisitScopeStoredPqs(v),records=visitArrayValue(v.icaoValidation?.records);
+        const complete=scope.length&&scope.every(p=>records.some(r=>!r.isDeleted&&r.pq===p.pq&&window.IcaoVisitOutcomes.final(r)));
+        return registered||complete?'Nihai':v.status==='planned'?'Planlandı':'Taslak';
+    }
     function visitMgmtToday(){const d=new Date();d.setHours(12,0,0,0);return d;}
     function visitMgmtIso(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;}
     function visitMgmtMonthValue(d){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;}
@@ -6859,7 +6867,7 @@ const I18N = {
     function visitMgmtFieldworkIsOpen(r){return !['completed','cancelled'].includes(r.status||r.recordStatus||'open');}
     function buildVisitManagementModel(){
         populateVisitManagementControls();const f=getVisitManagementFilters(),today=visitMgmtToday();
-        const candidates=getInternalWorkflowVisitRecords().filter(v=>{if(f.area!=='all'&&!visitArrayValue(v.areas).includes(f.area))return false;if(f.unit!=='all'&&!getVisitUnits(v).includes(f.unit))return false;if(f.status!=='all'&&v.status!==f.status)return false;return true;});
+        const candidates=getVisitRecords().filter(v=>{if(f.area!=='all'&&!visitArrayValue(v.areas).includes(f.area))return false;if(f.unit!=='all'&&!getVisitUnits(v).includes(f.unit))return false;if(f.status!=='all'&&v.status!==f.status)return false;return true;});
         const candidateIds=new Set(candidates.map(v=>v.id));const allCandidateFollowups=getAllVisitFollowUpItems().filter(i=>candidateIds.has(i.visitId));const allCandidateConsultations=getAllVisitConsultationItems().filter(i=>candidateIds.has(i.visitId));const allCandidateSteps=candidates.flatMap(v=>getVisitScopeStoredSteps(v).map(s=>({...s,visitId:v.id})));let visits=candidates;
         if(f.start||f.end){const inRangeIds=new Set();candidates.forEach(v=>{if(visitMgmtVisitOverlapsRange(v,f.start,f.end))inRangeIds.add(v.id);});allCandidateFollowups.forEach(i=>{if(visitMgmtInRange(i.followUpDate,f.start,f.end))inRangeIds.add(i.visitId);});allCandidateConsultations.forEach(i=>{if(visitMgmtInRange(i.expectedResponseDate||i.nextActionDate,f.start,f.end))inRangeIds.add(i.visitId);});allCandidateSteps.forEach(s=>{if(visitMgmtInRange(visitMgmtScopeStepDate(s),f.start,f.end))inRangeIds.add(s.visitId);});visits=candidates.filter(v=>inRangeIds.has(v.id));}
         const ids=new Set(visits.map(v=>v.id));const followups=allCandidateFollowups.filter(i=>ids.has(i.visitId));const consultations=allCandidateConsultations.filter(i=>ids.has(i.visitId));
@@ -6874,7 +6882,7 @@ const I18N = {
         const evidenceIssues=fieldwork.filter(r=>visitMgmtFieldworkIsOpen(r)&&['insufficient','partially_sufficient','update_required','verification_pending'].includes(r.evidenceStatus));
         const criticalRecords=fieldwork.filter(r=>visitMgmtFieldworkIsOpen(r)&&(r.priority==='critical'||r.noteType==='internal_finding'||r.noteType==='nonconformity_risk'));
         const events=[];let seq=0;const add=(event)=>{const date=String(event.date||'').slice(0,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(date))return;if((f.start||f.end)&&!visitMgmtInRange(date,f.start,f.end))return;const id=`vm-${++seq}`;events.push({...event,id,date});};
-        visits.forEach(v=>{if(v.plannedStart)add({type:'visit',date:v.plannedStart,title:`Ziyaret: ${v.visitName||'Adsız ziyaret'}`,visitId:v.id,detail:`${visitArrayValue(v.areas).join(', ')} | ${getVisitUnits(v).join(' | ')}`});});
+        visits.forEach(v=>{const official=isIcaoOfficialVisit(v),date=v.actualStart||v.plannedStart||v.actualEnd||v.plannedEnd||v.assessmentDate;const label=official?`${v.icaoVisitType||'ICAO'} · ${getIcaoVisitPhaseLabel(v)}`:'İç ziyaret';if(date)add({type:'visit',date,title:`${label}: ${v.visitName||'Adsız ziyaret'}`,visitId:v.id,detail:`${visitArrayValue(v.areas).join(', ')} | ${getVisitUnits(v).join(' | ')}`});});
         openFollowups.forEach(i=>{if(i.followUpDate)add({type:'followup',date:i.followUpDate,title:`Takip: ${i.source.pq?`PQ ${i.source.pq}`:i.visitName}`,visitId:i.visitId,key:i.key,detail:`${i.visitName} | ${i.owner||'Sorumlu yok'} | ${visitFollowTimingLabel(i)}`});});
         openConsultations.forEach(i=>{if(i.expectedResponseDate)add({type:'consultation',date:i.expectedResponseDate,title:`Danışma: ${i.authority||i.visitName}`,visitId:i.visitId,key:i.key,detail:`${i.visitName} | ${i.topic||'-'} | ${visitConsultTimingLabel(i)}`});});
         steps.forEach(s=>{const date=visitMgmtScopeStepDate(s);if(date)add({type:'cap',date,title:`CAP: PQ ${s.pq||'-'} / Step ${s.step||'-'}`,visitId:s.visitId,pq:s.pq||'',step:s.step||'',detail:`${s.visitName} | ${s.office||s.responsibleOffice||'-'}`});});
@@ -7159,7 +7167,7 @@ const I18N = {
         else {
             const draftCountProjection=getDashboardIcaoDraftCountProjection(groups,stats);
             const completedProjectionText=draftCountProjection&&draftCountProjection.completedReduction>0?`<br><span style="font-weight:700;font-size:11px;color:#7e22ce">Taslak sonrası: ${draftCountProjection.projectedCompleted} PQ (${stats.pqs.completed.total} → ${draftCountProjection.projectedCompleted})</span>`:'';
-            let pqExtra = stats.pqs.completed.total > 0 ? `<br><div style="margin-top:6px; font-size:12px; background: rgba(16, 185, 129, 0.1); padding: 6px 8px; border-radius: 4px; border: 1px solid rgba(16, 185, 129, 0.2);"><span style="color:var(--ok); font-weight:bold;">✅ PQ TAMAMLANDI (${stats.pqs.completed.total})</span><br><span style="font-weight:normal; font-size:11px; color:var(--text);"><b>Dağılım:</b> ${stats.pqs.completed.onSite} / ${stats.pqs.completed.offSite} Off-Site</span>${completedProjectionText}</div>` : "";
+            let pqExtra = stats.pqs.completed.total > 0 ? `<br><div style="margin-top:6px; font-size:12px; background: rgba(16, 185, 129, 0.1); padding: 6px 8px; border-radius: 4px; border: 1px solid rgba(16, 185, 129, 0.2);"><span style="color:var(--ok); font-weight:bold;">CAP adımları tamamlandı (${stats.pqs.completed.total})</span><br><span style="font-weight:normal; font-size:11px; color:var(--text);"><b>Dağılım:</b> ${stats.pqs.completed.onSite} / ${stats.pqs.completed.offSite} Off-Site</span>${completedProjectionText}</div>` : "";
             const currentProjectionText=draftCountProjection&&draftCountProjection.reduction>0?`<br><span style="display:inline-block;margin-top:4px;font-weight:800;color:#7e22ce">Taslak sonrası beklenen: ${draftCountProjection.projectedTotal} PQ</span> <span style="font-size:10px;color:var(--muted)">(${stats.pqs.total} → ${draftCountProjection.projectedTotal}; −${draftCountProjection.reduction})</span>`:'';
             const icaoVisitProjection = buildDashboardIcaoVisitProjectionHtml(draftCountProjection);
             document.getElementById('pqDetails').innerHTML = `<b>Dağılım:</b> ${stats.pqs.onSite} On-Site / ${stats.pqs.offSite} Off-Site${currentProjectionText} ${pqExtra}${icaoVisitProjection}`; document.getElementById('actionDetails').innerHTML = `<b>Dağılım:</b> ${stats.actions.onSite} On-Site / ${stats.actions.offSite} Off-Site`; document.getElementById('lateDetails').innerHTML = `<b>Dağılım:</b> ${stats.late.onSite} On-Site / ${stats.late.offSite} Off-Site`; document.getElementById('doneDetails').innerHTML = `<b>Dağılım:</b> ${stats.done.onSite} On-Site / ${stats.done.offSite} Off-Site`; document.getElementById('pendingDetails').innerHTML = `<b>Dağılım:</b> ${stats.pending.onSite} On-Site / ${stats.pending.offSite} Off-Site`;
@@ -7194,7 +7202,7 @@ const I18N = {
         if (['tab-visits','tab-visit-scope','tab-visit-workspace'].includes(activeTab)) renderActiveVisitScreen(activeTab.slice(4));
     }
 
-    window.togglePQ = function(id) { let dRow = document.getElementById('detail-'+id); let hRow = document.getElementById('head-'+id); if(dRow.classList.contains('active')) { dRow.classList.remove('active'); hRow.classList.remove('active'); } else { dRow.classList.add('active'); hRow.classList.add('active'); } };
+    window.togglePQ = function(id) { const button=document.querySelector(`#head-${id} .cap-detail-toggle`);if(button)button.setAttribute('aria-expanded',String(button.getAttribute('aria-expanded')!=='true')); let dRow = document.getElementById('detail-'+id); let hRow = document.getElementById('head-'+id); if(dRow.classList.contains('active')) { dRow.classList.remove('active'); hRow.classList.remove('active'); } else { dRow.classList.add('active'); hRow.classList.add('active'); } };
     window.updateNote = function(pq, step, val) { let item = getCurrentCapRows().find(x => x.pq === pq && x.step === step); if(item) { item.note = val; saveToLocalStorage(); if(document.getElementById('tab-report').classList.contains('active')) updateReportPreview(); } }
     window.toggleDailyReport = function(pq, step, isChecked) { let key = pq + "|" + step; if (isChecked) dailyReviewedSet.add(key); else dailyReviewedSet.delete(key); saveToLocalStorage(); if(document.getElementById('tab-report').classList.contains('active')) updateReportPreview(); }
     window.toggleDailyReportPQ = function(pq, isChecked) { if(isChecked) dailyReviewedPQs.add(pq); else dailyReviewedPQs.delete(pq); saveToLocalStorage(); if(document.getElementById('tab-report').classList.contains('active')) updateReportPreview(); }
@@ -7211,13 +7219,13 @@ const I18N = {
             const localizedQuestion = getLocalizedPqQuestion(excel);
             const localizedFinding = getLocalizedPqFinding(excel);
             const totalItems = items.length; const doneItems = items.filter(i => getStatus(i).type === 'done').length; const pct = Math.round((doneItems / totalItems) * 100);
-            const isAllDone = pct === 100; const pqStatusText = isAllDone ? `<br><span class="badge badge-pq-done">✅ PQ TAMAMLANDI</span>` : '';
+            const isAllDone = pct === 100; const pqStatusText = isAllDone ? `<br><span class="badge badge-pq-done">CAP adımları tamamlandı</span>` : '';
             
             let html = `<tr id="head-${safeId}" class="pq-group-row" onclick="togglePQ('${safeId}')">
                 <td><b>PQ ${pq}</b><br><span class="badge badge-extra" style="margin-top:5px;">${excel.alan || 'N/A'}</span></td>
                 <td><div style="font-size:12px; font-weight:600; margin-bottom:4px; display:flex; justify-content:space-between;"><span>${doneItems} / ${totalItems} Eylem Tamamlandı</span><span>%${pct}</span></div><div class="pq-progress-container"><div class="pq-progress-fill ${isAllDone ? 'done' : ''}" style="width:${pct}%"></div></div>${pqStatusText}</td>
                 <td style="font-size:12px; color:var(--muted); line-height:1.5;">${localizedFinding ? `<div class="truncate"><b>${currentUiLang==='tr'?'Bulgu':'Finding'}:</b> ${escapeHtml(localizedFinding)}</div>` : ''}<b>Tür:</b> ${excel.tur || 'N/A'} | <b>Personel:</b> ${excel.sorumlu || 'N/A'}<br><b>ICAO Durum:</b> ${excel.degerlendirme || 'N/A'}</td>
-                <td style="text-align:center; font-size:18px; color:var(--primary);">➕</td></tr>`;
+                <td style="text-align:center;"><button type="button" class="cap-detail-toggle" aria-expanded="false" aria-label="PQ ${pq} CAP ayrıntısı" onclick="event.stopPropagation();togglePQ('${safeId}')">⌄</button></td></tr>`;
             
             let detailHtml = `<tr id="detail-${safeId}" class="pq-detail-row"><td colspan="4"><div class="detail-container">`;
             detailHtml += `<div class="finding-box"><div class="finding-meta"><span><b>Alan:</b> ${excel.alan || '-'}</span><span><b>CE:</b> ${excel.ce || '-'}</span><span><b>Tür:</b> ${excel.tur || '-'}</span><span><b>Personel:</b> ${excel.sorumlu || '-'}</span><span><b>ICAO:</b> ${excel.degerlendirme || '-'}</span></div>${localizedQuestion?`<b>❓ ${currentUiLang==='tr'?'PQ Sorusu':'PQ Question'}:</b><br>${escapeHtml(localizedQuestion)}<br><br>`:''}<b>📝 ${currentUiLang==='tr'?'İlgili ICAO Bulgusu':'Related ICAO Finding'}:</b><br>${localizedFinding?escapeHtml(localizedFinding):'<i>Excel eşleşmesi yok.</i>'}</div>`;
@@ -8034,7 +8042,7 @@ const I18N = {
             if (!el) return;
             let previous = el.value;
             el.innerHTML = `<option value="GLOBAL">🌍 TÜRKİYE GENELİ</option>`;
-            Object.keys(baseEIData).sort(sortAreas).forEach(a => { el.innerHTML += `<option value="${a}">${a} Alanı</option>`; });
+            (window.EiGoals?['LEG','ORG','PEL','OPS','AIR','AIG','ANS','AGA']:Object.keys(baseEIData).sort(sortAreas)).forEach(a => { el.innerHTML += `<option value="${a}">${a} Alanı</option>`; });
             if (previous && Array.from(el.options).some(o => o.value === previous)) el.value = previous;
         });
     }
@@ -8502,6 +8510,7 @@ const I18N = {
     }
 
     function updateEIProjections(filteredData) {
+        if(window.EiGoals&&document.getElementById('tab-milestones')?.classList.contains('active'))window.EiGoals.render();
         if (Object.keys(baseEIData).length === 0) return;
 
         let projectionRows = expandFilteredRowsToFullPqGroups(filteredData);
@@ -8576,6 +8585,7 @@ const I18N = {
         let dAreas = isG ? aAreas.filter(a => model.activeAreas.has(a) || model.areas[a].icaoClosed > 0 || assessmentRows.length > 0) : aAreas;
         dAreas.sort(sortAreas);
 
+        if(!window.EiGoals){
         let validationTasks = model.validationTasks || [];
         renderMilestoneHeader(validationTasks);
 
@@ -8600,6 +8610,8 @@ const I18N = {
             tr.innerHTML = html;
             tbodyMS.appendChild(tr);
         });
+
+        }
 
         refreshSimulatorAreaSelects();
 
@@ -8668,11 +8680,12 @@ const I18N = {
         const visit=getLatestDashboardIcaoVisitSummary();
         const result={release:APP_RELEASE.label,verificationTypeSample:null,officialVisit:visit?{name:visit.visit.visitName||visit.visit.icaoVisitType,scope:visit.scopeCount,satisfactory:visit.satisfactory,notSatisfactory:visit.notSatisfactory,followUp:visit.followUp,notEvaluated:visit.notEvaluated,draftEi:visit.impact?visit.impact.newPct:null,newSat:visit.impact?visit.impact.newSat:null,total:visit.impact?visit.impact.total:null}:null,pendingNoticeUsesVisit:!!visit};
         try{const first=Object.keys(pqMasterData||{})[0];if(first)result.verificationTypeSample={pq:first,type:getCommonVerificationType(first)};}catch(_){}
-        result.passed=APP_RELEASE.label.includes('RC1.4.30')&&(!visit||visit.scopeCount>=visit.satisfactory);
-        console.log('RC1.4.30 dashboard öz denetimi:',result);return result;
+        result.passed=APP_RELEASE.label.includes('RC1.4.31')&&(!visit||visit.scopeCount>=visit.satisfactory);
+        console.log('RC1.4.31 dashboard öz denetimi:',result);return result;
     };
 
     window.runSimulator = function() {
+        if(window.EiGoals)return window.EiGoals.simulate(false);
         let area = document.getElementById('simAreaSelect').value;
         let target = parseInt(document.getElementById('simTargetSelect').value, 10);
         if(Object.keys(baseEIData).length === 0) { alert("EI Referans (Excel) verisi bulunamadı!"); return; }
@@ -8769,6 +8782,7 @@ const I18N = {
     }
 
     window.runDateSimulator = function() {
+        if(window.EiGoals)return window.EiGoals.simulate(true);
         let area = document.getElementById('dateSimAreaSelect').value;
         let rawDate = document.getElementById('dateSimTargetDate').value;
         let targetDate = parseUserDateInput(rawDate);
@@ -8804,6 +8818,7 @@ const I18N = {
     function formatExactDate(date) { if (!date) return "-"; const months = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"]; let d = date.getDate().toString().padStart(2, '0'); return `${d} ${months[date.getMonth()]} ${date.getFullYear()}`; }
     
     function showGapReport() {
+        if(window.EiGoals)return window.EiGoals.gapDialog();
         let h = `<p style="font-size:12px; color:var(--muted); margin-top:0;">Filtrelenen eylemlerin tümü zamanında kapatılsa bile %100 hedefine ulaşılamamasının sebepleri aşağıda listelenmiştir.</p>`;
         if(window.currentAreaEIData.length === 0) h += `<b>Analiz için yeterli EI verisi yok.</b>`;
         else { window.currentAreaEIData.forEach(d => { if(parseFloat(d.proj) < 100) { let gap = (100 - parseFloat(d.proj)).toFixed(2); h += `<div style="background:var(--card); border:1px solid var(--danger); border-left:4px solid var(--danger); padding:15px; margin-bottom:10px; border-radius:6px;"><b>📋 ${d.alan} Alanı</b><br><span style="color:var(--danger); font-size:13px; display:inline-block; margin-top:5px;"><b>%${gap} Açık Var:</b> OLF üzerinde bu oranı tamamlayacak bir eylem planı sunulmamış veya sistemde kayıtlı değil. ICAO'nun kabul edeceği yeni bir CAP girilmesi gerekiyor.</span></div>`; } }); }
@@ -9872,6 +9887,7 @@ ${formatOfficialEiDelta(delta)}`,fontSize:8});
     }
 
     function buildMilestoneMatrixRows(sourceRows) {
+        if(window.EiGoals)return window.EiGoals.exportRows();
         if (!Object.keys(baseEIData).length) return [];
         const projectionRows = expandFilteredRowsToFullPqGroups(sourceRows || getFilteredData());
         const model = buildEIProjectionModel(projectionRows.length ? projectionRows : getCurrentCapRows());
@@ -9907,6 +9923,7 @@ ${formatOfficialEiDelta(delta)}`,fontSize:8});
     }
 
     function buildMilestoneGapRows(sourceRows) {
+        if(window.EiGoals)return window.EiGoals.gaps();
         if (!Object.keys(baseEIData).length) return [];
         const projectionRows = expandFilteredRowsToFullPqGroups(sourceRows || getFilteredData());
         const model = buildEIProjectionModel(projectionRows.length ? projectionRows : getCurrentCapRows());
@@ -9939,6 +9956,7 @@ ${formatOfficialEiDelta(delta)}`,fontSize:8});
     }
 
     function buildMilestoneContributionRows(sourceRows) {
+        if(window.EiGoals)return window.EiGoals.contributions();
         if (!Object.keys(baseEIData).length) return [];
         const projectionRows = expandFilteredRowsToFullPqGroups(sourceRows || getFilteredData());
         const model = buildEIProjectionModel(projectionRows.length ? projectionRows : getCurrentCapRows());
@@ -10141,7 +10159,7 @@ ${formatOfficialEiDelta(delta)}`,fontSize:8});
         const box = document.getElementById('strategicScopeCheckboxList');
         if (!box) return;
         const previous = new Set(Array.from(box.querySelectorAll('input[type="checkbox"]:checked')).map(x => x.value));
-        const areas = Object.keys(baseEIData || {}).map(normalizeAreaKey).filter(Boolean).sort(sortAreas);
+        const areas = [...new Set([...Object.keys(baseEIData||{}),...getCurrentCapRows().map(r=>window.CapCurrentSource.areaOf(r,pqMasterData))])].map(normalizeAreaKey).filter(Boolean).sort(sortAreas);
         const wanted = [
             { value:'ALL', text:'Türkiye Geneli + Tüm Alan Kırılımları' },
             { value:'GLOBAL', text:'Sadece Türkiye Geneli' },
@@ -10195,7 +10213,7 @@ ${formatOfficialEiDelta(delta)}`,fontSize:8});
     }
 
     function getStrategicScopeAreas(scopes) {
-        const areas = Object.keys(baseEIData || {}).map(normalizeAreaKey).filter(Boolean).sort(sortAreas);
+        const areas = [...new Set([...Object.keys(baseEIData||{}),...getCurrentCapRows().map(r=>window.CapCurrentSource.areaOf(r,pqMasterData))])].map(normalizeAreaKey).filter(Boolean).sort(sortAreas);
         scopes = Array.isArray(scopes) ? scopes : [scopes];
         if (scopes.includes('ALL') || scopes.includes('GLOBAL')) return areas;
         return areas.filter(a => scopes.includes(a));
@@ -10244,7 +10262,7 @@ ${formatOfficialEiDelta(delta)}`,fontSize:8});
     }
 
     function strategicPct(sat, total) {
-        return pctText(ratioPct(sat || 0, total || 0));
+        return total>0?pctText(ratioPct(sat || 0, total)):'—';
     }
 
     function buildStrategicFilterReportData() {
@@ -10358,7 +10376,7 @@ ${formatOfficialEiDelta(delta)}`,fontSize:8});
             }
         });
 
-        const officialClosedRows = Object.keys(pqMasterData || {}).filter(pq => {
+        let officialClosedRows = Object.keys(pqMasterData || {}).filter(pq => {
             const m = pqMasterData[pq] || {};
             return isPqEffectivelyOfficiallyClosed(pq,m) && strategicMasterInAreas(m, areas);
         }).sort(sortPQs).map(pq => {
@@ -10413,6 +10431,7 @@ ${formatOfficialEiDelta(delta)}`,fontSize:8});
         const summaryRows = isAllScope
             ? [strategicAreaStatToRow(sum)].concat(areaRows)
             : (isGlobalScope ? [strategicAreaStatToRow(sum)] : [strategicAreaStatToRow(sum)].concat(areaRows));
+        if(window.EiGoals)window.EiGoals.decorateStrategic(summaryRows,areas,targetDate,expandedRows);
         delayedRows.sort((a,b) => (Number(b['Gecikme Günü']) || 0) - (Number(a['Gecikme Günü']) || 0) || sortAreas(a['Denetim Alanı'], b['Denetim Alanı']) || sortPQs(a['PQ'], b['PQ']));
         targetStepRows.sort((a,b) => {
             const da = parseDateObj(a['Hedef Tarih']), db = parseDateObj(b['Hedef Tarih']);
@@ -10422,6 +10441,7 @@ ${formatOfficialEiDelta(delta)}`,fontSize:8});
         pqRows.sort((a,b) => sortAreas(a['Denetim Alanı'], b['Denetim Alanı']) || sortPQs(a['PQ'], b['PQ']));
         targetPqRows.sort((a,b) => sortAreas(a['Denetim Alanı'], b['Denetim Alanı']) || sortPQs(a['PQ'], b['PQ']));
 
+        if(window.EiGoals)officialClosedRows=window.EiGoals.closedRows(areas);
         return {
             scope: scopes,
             scopeLabel: getStrategicScopeLabel(scopes),
@@ -10480,11 +10500,11 @@ ${formatOfficialEiDelta(delta)}`,fontSize:8});
             { 'Metrik': 'Kapsam', 'Değer': data.scopeLabel, 'Açıklama': 'Seçilen rapor kapsamı' },
             { 'Metrik': 'Projeksiyon Tarihi', 'Değer': data.targetLabel, 'Açıklama': 'Bu tarihe kadar tamamlanacağı varsayılan açık CAP adımları hesaba alınır' },
             { 'Metrik': 'Aktif Filtrede PQ', 'Değer': s.activeFilterPq || 0, 'Açıklama': 'Mevcut filtrelerin yakaladığı benzersiz PQ sayısı' },
-            { 'Metrik': 'Resmî Kapalı PQ', 'Değer': s.officialClosedPq || 0, 'Açıklama': 'ICAO validasyonları sonrası resmî kapanış etkisi' },
-            { 'Metrik': 'Tüm Adımları Tamamlanan CAP/PQ', 'Değer': s.localClosedPq || 0, 'Açıklama': 'Henüz ICAO validasyonu bekleyen kapanış beklentisi' },
-            { 'Metrik': 'Seçili Tarihe Kadar Kapanabilecek PQ', 'Değer': s.targetClosableTotalPq || 0, 'Açıklama': 'Tamamlanmış + seçili tarihe kadar tüm adımları bitebilecek PQ' },
-            { 'Metrik': 'Resmî EI', 'Değer': strategicPct(s.officialSat, s.totalApplicable), 'Açıklama': 'CMAA + ICAO validasyonları' },
-            { 'Metrik': 'Seçili Tarih EI', 'Değer': strategicPct(s.targetSat, s.totalApplicable), 'Açıklama': 'Resmî EI + seçili tarih kapanış beklentisi' },
+            { 'Metrik': 'Resmî Kapalı PQ', 'Değer': data.summaryRows[0]?.['Resmî Kapalı PQ']??s.officialClosedPq??'—', 'Açıklama': 'CMAA NS durumundan son resmî kayıtta S durumuna geçen PQ’lar' },
+            { 'Metrik': 'Tüm Adımları Tamamlanan CAP/PQ', 'Değer': s.localClosedPq || 0, 'Açıklama': 'CAP takip durumu; resmî PQ sonucu ayrıca değerlendirilir' },
+            { 'Metrik': 'Seçili Tarihe Kadar Kapanabilecek PQ', 'Değer': data.summaryRows[0]?.['Seçili Tarihe Kadar Toplam Kapanış Beklentisi']??s.targetClosableTotalPq??'—', 'Açıklama': 'Resmî NS PQ’lardan CAP ve validasyon varsayımına uygun olanlar' },
+            { 'Metrik': 'Resmî EI', 'Değer': data.summaryRows[0]?.['Resmî EI']??strategicPct(s.officialSat, s.totalApplicable), 'Açıklama': 'CMAA + ICAO validasyonları' },
+            { 'Metrik': 'Seçili Tarih EI', 'Değer': data.summaryRows[0]?.['Seçili Tarih EI']??strategicPct(s.targetSat, s.totalApplicable), 'Açıklama': 'Resmî EI + seçili tarih kapanış beklentisi' },
             { 'Metrik': 'Toplam / Açık CAP Adımı', 'Değer': `${s.totalSteps || 0} / ${s.openSteps || 0}`, 'Açıklama': 'Aktif filtre kapsamındaki adımlar' },
             { 'Metrik': 'Gecikmiş Adım', 'Değer': s.lateSteps || 0, 'Açıklama': `En yüksek gecikme: ${s.maxDelayDays || 0} gün; ortalama: ${s.avgDelayDays || 0} gün` }
         ];
@@ -10499,6 +10519,7 @@ ${formatOfficialEiDelta(delta)}`,fontSize:8});
             return;
         }
         const data = buildStrategicFilterReportData();
+        if(window.InfoNote){el.innerHTML=window.InfoNote.preview(window.InfoNote.strategic(data));return;}
         const kpis = getStrategicKpiRows(data);
         const cards = kpis.slice(2, 10).map(k => `<div class="report-stat-mini"><h4>${escapeHtml(String(k['Değer']))}</h4><p>${escapeHtml(k['Metrik'])}</p></div>`).join('');
         const areaRows = data.summaryRows.map(r => `<tr>
@@ -10528,12 +10549,15 @@ ${formatOfficialEiDelta(delta)}`,fontSize:8});
         `;
     }
 
+    window.exportStrategicReportWord=async function(){const data=buildStrategicFilterReportData();if(!data.rows.length)return alert('Raporlanacak CAP verisi bulunamadı.');try{await window.InfoNote.word(window.InfoNote.strategic(data),'Stratejik_Bilgi_Notu.docx');}catch(error){alert(error.message);}};
+
     function exportStrategicReportExcel() {
         const data = buildStrategicFilterReportData();
         if (!data.rows || data.rows.length === 0) {
             return alert('Aktif filtre/kapsam için raporlanacak CAP verisi bulunamadı.');
         }
         const wb = createReportWorkbook({ title:'Filtre Bazlı Stratejik Rapor' });
+        if(window.InfoNote)addJsonSheet(wb,'Bilgi_Notu',window.InfoNote.excelRows(window.InfoNote.strategic(data)).map(row=>({Alan:row[0],Değer:row.slice(1).join(' | ')})));
         addJsonSheet(wb, 'Rapor_Baglamı', buildFilterContextRows({ title:'Filtre Bazlı Stratejik Rapor', mode:'strategic', rows:data.rows, viewLabel:data.scopeLabel, rangeLabel:`Projeksiyon: ${data.targetLabel}` }).concat([
             { 'Başlık': 'Projeksiyon Tarihi', 'Değer': data.targetLabel },
             { 'Başlık': 'Rapor Notu', 'Değer': data.note || '-' }
@@ -10580,6 +10604,7 @@ ${formatOfficialEiDelta(delta)}`,fontSize:8});
             row['Seçili Tarihe Kadar Vadesi Geliyor'] = action.dueByProjection ? 'EVET' : 'HAYIR';
             return row;
         }));
+        if(window.InfoNote)return window.InfoNote.excel(wb,window.InfoNote.strategic(data),'Filtre_Bazli_Stratejik_Rapor.xlsx').catch(error=>alert(error.message));
         downloadReportWorkbook(wb, 'Filtre_Bazli_Stratejik_Rapor.xlsx');
     }
 
@@ -10588,6 +10613,7 @@ ${formatOfficialEiDelta(delta)}`,fontSize:8});
         if (!data.rows || data.rows.length === 0) {
             return alert('Aktif filtre/kapsam için raporlanacak CAP verisi bulunamadı.');
         }
+        if(window.InfoNote)return window.InfoNote.pdf({...window.InfoNote.strategic(data),fileName:'Stratejik_Bilgi_Notu.pdf'}).catch(error=>alert(error.message));
         showLoading();
         setTimeout(() => {
             try {
@@ -10907,7 +10933,7 @@ ${formatOfficialEiDelta(delta)}`,fontSize:8});
         if (ctx.mode === 'visit_analysis') { exportVisitAnalysisExcel(); return; }
         if (ctx.mode === 'visit_audit') { exportVisitAuditExcel(); return; }
         if (!ctx.rows || ctx.rows.length === 0) {
-            if (!(ctx.mode === 'milestones' && Object.keys(baseEIData).length > 0)) return alert('Dışa aktarılacak veri bulunamadı.');
+            if (!(ctx.mode === 'milestones' && (window.EiGoals||Object.keys(baseEIData).length > 0))) return alert('Dışa aktarılacak veri bulunamadı.');
         }
 
         const wb = createReportWorkbook(ctx);
@@ -10972,7 +10998,7 @@ ${formatOfficialEiDelta(delta)}`,fontSize:8});
             addJsonSheet(wb, 'Ulasilamayan_Hedefler', buildMilestoneGapRows(ctx.rows));
             addJsonSheet(wb, 'Hedefe_Katki_PQ', buildMilestoneContributionRows(ctx.rows));
             addJsonSheet(wb, 'Tarih_Simulasyonu', buildDateSimulationRowsFromUi());
-            addJsonSheet(wb, 'EI_Safhalari', buildEIOverviewRows(getCurrentCapRows()));
+            addJsonSheet(wb, 'EI_Safhalari', window.EiGoals?window.EiGoals.exportRows():buildEIOverviewRows(getCurrentCapRows()));
             addJsonSheet(wb, 'CAP_Detay_Tam_Metin', ctx.rows.map(d => buildActionExportRowFull(d)));
             downloadReportWorkbook(wb, ctx.fileName); return;
         }
@@ -11187,6 +11213,7 @@ Mevcut: ${issue.currentValue || 'Boş'}`), fontSize:8},
         try {
             ctx = getActiveExportContext(section);
             if(ctx.mode==='dashboard'&&typeof window.exportDashboardOverviewPDF==='function'){window.exportDashboardOverviewPDF();return;}
+            if (ctx.mode === 'milestones'&&window.EiGoals){return window.EiGoals.pdf().catch(error=>alert(error.message));}
             if (ctx.mode === 'trend') { exportTrendPDF(); return; }
             if (ctx.mode === 'actions' && typeof window.exportActionCenterPDF==='function') { window.exportActionCenterPDF(); return; }
             if (ctx.mode === 'notifications' && typeof window.exportNotificationCenterPDF==='function') { window.exportNotificationCenterPDF(); return; }
@@ -11208,7 +11235,7 @@ Mevcut: ${issue.currentValue || 'Boş'}`), fontSize:8},
             if (ctx.mode === 'visit_management') { exportVisitManagementPDF(); return; }
             if (ctx.mode === 'visit_analysis') { exportVisitAnalysisPDF(); return; }
             if (ctx.mode === 'visit_audit') { exportVisitAuditPDF(); return; }
-            if ((!ctx.rows || ctx.rows.length === 0) && !(ctx.mode === 'milestones' && Object.keys(baseEIData).length > 0)) return alert('Dışa aktarılacak veri bulunamadı.');
+            if ((!ctx.rows || ctx.rows.length === 0) && !(ctx.mode === 'milestones' && (window.EiGoals||Object.keys(baseEIData).length > 0))) return alert('Dışa aktarılacak veri bulunamadı.');
         } catch(e) {
             console.error(e);
             alert('PDF hazırlığı sırasında hata oluştu: ' + (e && e.message ? e.message : e));
@@ -11860,7 +11887,7 @@ Mevcut: ${issue.currentValue || 'Boş'}`), fontSize:8},
         let deltaLate = analysisB.stats.lateActions.total - analysisA.stats.lateActions.total;
 
         document.getElementById('trendResultsArea').style.display = 'block';
-        setDeltaCard('deltaEI', 'deltaEIDesc', deltaEI, '%', `Eski EI: %${analysisA.ei.overall.toFixed(2)} ➔ Yeni EI: %${analysisB.ei.overall.toFixed(2)}`);
+        setDeltaCard('deltaEI', 'deltaEIDesc', deltaEI, '%', `Eski CAP projeksiyonu: %${analysisA.ei.overall.toFixed(2)} ➔ Yeni CAP projeksiyonu: %${analysisB.ei.overall.toFixed(2)}`);
         setDeltaCard('deltaPQ', 'deltaPQDesc', deltaPQ, '', `Eski: ${analysisA.stats.closedPQs.total} ➔ Yeni: ${analysisB.stats.closedPQs.total}`);
         setDeltaCard('deltaDoneAct', 'deltaDoneActDesc', deltaDone, '', `Eski: ${analysisA.stats.doneActions.total} ➔ Yeni: ${analysisB.stats.doneActions.total}`);
         setDeltaCard('deltaOngAct', 'deltaOngActDesc', deltaOngoing, '', `Eski: ${analysisA.stats.ongoingActions.total} ➔ Yeni: ${analysisB.stats.ongoingActions.total}`, true);
@@ -11884,8 +11911,8 @@ Mevcut: ${issue.currentValue || 'Boş'}`), fontSize:8},
         let newClosed = analysisB.stats.closedPqItems.filter(item => !analysisA.stats.closedPqSet.has(item.pq));
         let best = areaRows.slice().sort((x,y) => y.deltaEI - x.deltaEI)[0];
         let worstLate = areaRows.slice().sort((x,y) => y.deltaLate - x.deltaLate)[0];
-        let insight = `Kıyaslama kapsamı: <b>${escapeHtml(labelA)}</b> ile <b>${escapeHtml(labelB)}</b>. Overall EI değişimi <b>${deltaEI >= 0 ? '+' : ''}${deltaEI.toFixed(2)} puan</b>. Yeni kapanan PQ sayısı <b>${newClosed.length}</b>.`;
-        if (best && Math.abs(best.deltaEI) > 0.001) insight += ` En yüksek EI katkısı <b>${best.area}</b> alanında (${best.deltaEI >= 0 ? '+' : ''}${best.deltaEI.toFixed(2)} puan).`;
+        let insight = `Kıyaslama kapsamı: <b>${escapeHtml(labelA)}</b> ile <b>${escapeHtml(labelB)}</b>. Arşiv CAP EI projeksiyonu farkı <b>${deltaEI >= 0 ? '+' : ''}${deltaEI.toFixed(2)} puan</b>. Yeni kapanan PQ sayısı <b>${newClosed.length}</b>.`;
+        if (best && Math.abs(best.deltaEI) > 0.001) insight += ` En yüksek projeksiyon farkı <b>${best.area}</b> alanında (${best.deltaEI >= 0 ? '+' : ''}${best.deltaEI.toFixed(2)} puan).`;
         if (worstLate && worstLate.deltaLate > 0) insight += ` Dikkat: gecikmiş eylem artışı en çok <b>${worstLate.area}</b> alanında (+${worstLate.deltaLate}) görünüyor.`;
         document.getElementById('trendInsightBox').innerHTML = `<h4>🧭 Yönetici Yorumu</h4><p>${insight}</p><div class="mini-kpi-row"><div class="mini-kpi"><strong>%${analysisB.ei.projectedOverall.toFixed(2)}</strong><span>Yeni projeksiyon EI</span></div><div class="mini-kpi"><strong>${analysisB.stats.closedPQs.total}</strong><span>Toplam kapanan PQ</span></div><div class="mini-kpi"><strong>${analysisB.stats.lateActions.total}</strong><span>Yeni gecikmiş eylem</span></div><div class="mini-kpi"><strong>${analysisB.projected}</strong><span>Açık CAP havuzu PQ</span></div></div>`;
 
@@ -11896,39 +11923,7 @@ Mevcut: ${issue.currentValue || 'Boş'}`), fontSize:8},
         renderTrendDecisionSupport(window.currentTrendData);
     };
 
-    function renderHistoricalTrend() {
-        let keys = Object.keys(systemArchives).sort((a,b) => { let tA = systemArchives[a].reportTimestamp || systemArchives[a].timestamp; let tB = systemArchives[b].reportTimestamp || systemArchives[b].timestamp; return tA - tB; });
-        if (keys.length === 0 && rawData.length === 0) return;
-        let labels = [], baseSeg = [], icaoSeg = [], localSeg = [], potentialSeg = [], target60 = [], target80 = [];
-        function pushSnapshot(label, snap) {
-            let a = getSnapshotAnalysis(snap);
-            labels.push(label);
-            baseSeg.push(Number(ratioPct(a.baseSat, a.totalEI).toFixed(2)));
-            icaoSeg.push(Number(ratioPct(a.icaoClosed, a.totalEI).toFixed(2)));
-            localSeg.push(Number(ratioPct(a.localCompleted, a.totalEI).toFixed(2)));
-            potentialSeg.push(Number(ratioPct(a.projected, a.totalEI).toFixed(2)));
-            target60.push(60); target80.push(80);
-        }
-        keys.forEach(k => {
-            let arch = systemArchives[k];
-            pushSnapshot(arch.reportDateStr || arch.dateStr || 'Tarihsiz', arch);
-        });
-        if (rawData.length > 0) pushSnapshot('Güncel Durum', snapshotFromKey('current'));
-        const ctx = document.getElementById('historicalTrendChartCanvas').getContext('2d');
-        if (charts.histTrend) charts.histTrend.destroy();
-        charts.histTrend = new Chart(ctx, {
-            type: 'bar',
-            data: { labels, datasets: [
-                { label: 'CMAA Başlangıç EI', data: baseSeg, backgroundColor: '#64748b', stack: 'ei' },
-                { label: 'ICAO Validasyon Katkısı', data: icaoSeg, backgroundColor: '#3b82f6', stack: 'ei' },
-                { label: 'CAP Tamamlanmış Katkı', data: localSeg, backgroundColor: '#10b981', stack: 'ei' },
-                { label: 'Açık CAP Potansiyeli', data: potentialSeg, backgroundColor: '#f59e0b', stack: 'ei' },
-                { type:'line', label: '%60 eşik', data: target60, borderColor:'#94a3b8', borderDash:[6,4], pointRadius:0, fill:false, tension:0, yAxisID:'y' },
-                { type:'line', label: '%80 hedef', data: target80, borderColor:'#ef4444', borderDash:[6,4], pointRadius:0, fill:false, tension:0, yAxisID:'y' }
-            ] },
-            options: { responsive: true, maintainAspectRatio: false, plugins:{ tooltip:{ callbacks:{ label:function(ctx){ return `${ctx.dataset.label}: %${Number(ctx.raw || 0).toFixed(2)}`; } } }, title:{ display:true, text:'Overall EI Katmanları ve Potansiyel Tavan' } }, scales: { x:{ stacked:true }, y: { stacked:true, min: 0, max: 100, title:{ display:true, text:'Overall EI (%)' } } } }
-        });
-    }
+    function renderHistoricalTrend() {}
 
     window.exportTrendExcel = function() {
         if (!window.currentTrendData) { runTrendAnalysis(); if (!window.currentTrendData) return; }

@@ -11,7 +11,7 @@
     weekly:{icon:'📋',label:'İç Yönetim / Haftalık Takip',short:'Haftalık',description:'Geciken ve yaklaşan işler, sorumlu birimler, validasyon hazırlığı, ziyaretler, veri bütünlüğü ve son belgeler.'}
   };
 
-  const defaults=()=>({profile:'executive',area:'ALL',visitId:'',visitSource:'saved',capAsOf:'',includeDraft:false,includeProjection:true,includeIntegrity:true,includeDocuments:true,reportDate:new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Istanbul'}),title:'',notes:''});
+  const defaults=()=>({profile:'executive',area:'ALL',visitId:'',visitSource:'saved',recipient:'',preparedBy:'Sivil Havacılık Genel Müdürlüğü',summary:'',capAsOf:'',includeDraft:false,includeProjection:true,includeIntegrity:true,includeDocuments:true,reportDate:new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Istanbul'}),title:'',notes:''});
   let state=defaults();
   let lastModel=null;
 
@@ -182,11 +182,13 @@
     blocks.push({kind:'heading',text:label('Hesap yöntemi','Methodology')},{kind:'paragraph',sheet:'Hesap_Yontemi',text:label(
       'Her alanın geçerli CAP kaynağı ayrı seçilir. Resmî EI, ICAO değerlendirme kayıtları ve PQ durum kaynakları üzerinden alınır. Ziyaret aşamaları ve projeksiyonlar kendi statüleriyle gösterilir. Genel CAP sayımları seçili denetim alanına, ziyaret kapsamı ve takipler ilgili ziyarete aittir.',
       'CAP sources are selected per audit area. Official EI uses ICAO assessment records and PQ status sources. Visit stages and projections are labelled separately. CAP portfolio totals follow the audit area filter. Visit scope and follow-up records follow the selected visit.')});
-    return {title:state.title.trim()||DEFAULT_TITLE[selectedProfile],subtitle,blocks};
+    const noteSummary=String(state.summary||'').trim()||[`Kayıtlı resmî EI ${pct(m.latestEi)}.`,`${m.cap.totalPq} CAP/PQ kapsamında ${m.cap.totalSteps} adım bulunmakta, ${m.cap.doneSteps} adım tamamlanmış durumdadır.`,m.resultStage?`${m.resultStage.name} ziyaretinin ${phase(m.resultStage).toLocaleLowerCase('tr-TR')} aşaması sonrası EI ${pct(m.resultStage.metrics[m.area]?.ei)} olarak hesaplanmaktadır.`:'',`${m.cap.lateSteps} CAP adımında termin aşımı bulunmaktadır.`].filter(Boolean).join(' ');
+    return {title:state.title.trim()||DEFAULT_TITLE[selectedProfile],subtitle,blocks,format:'info-note',info:{recipient:state.recipient,preparedBy:state.preparedBy,date:dateValue(state.reportDate)?.toLocaleDateString('tr-TR',{day:'numeric',month:'long',year:'numeric'})||state.reportDate,summary:noteSummary,salutation:state.recipient?`Sayın ${state.recipient},`:'Sayın Yetkili,'}};
   }
 
   const cell=v=>v==null||v===''?'—':v;
   function previewHtml(doc){
+    if(window.InfoNote)return window.InfoNote.preview(doc);
     const body=doc.blocks.map(b=>{
       if(b.kind==='heading')return `<h3>${esc(b.text)}</h3>`;
       if(b.kind==='paragraph')return `<p style="white-space:pre-wrap">${esc(b.text)}</p>`;
@@ -197,7 +199,7 @@
 
   function syncControls(){
     const set=(id,val)=>{const e=document.getElementById(id);if(e&&document.activeElement!==e)e.value=val??'';};
-    set('reportCenterDate',state.reportDate);set('reportCenterTitle',state.title);set('managementNotes',state.notes);set('reportCenterArea',state.area);set('reportCenterCapDate',state.capAsOf);set('reportCenterVisitSource',state.visitSource);
+    set('reportCenterDate',state.reportDate);set('reportCenterTitle',state.title);set('managementNotes',state.notes);set('reportCenterArea',state.area);set('reportCenterCapDate',state.capAsOf);set('reportCenterVisitSource',state.visitSource);set('reportCenterRecipient',state.recipient);set('reportCenterPreparedBy',state.preparedBy);set('reportCenterSummary',state.summary);
     for(const key of ['Draft','Projection','Integrity','Documents']){
       const el=document.getElementById('reportCenterInclude'+key);if(el)el.checked=!!state['include'+key];
     }
@@ -224,6 +226,7 @@
   function readControls(){
     const value=id=>document.getElementById(id)?.value||'';
     state.reportDate=value('reportCenterDate')||defaults().reportDate;
+    state.recipient=value('reportCenterRecipient');state.preparedBy=value('reportCenterPreparedBy')||'Sivil Havacılık Genel Müdürlüğü';state.summary=value('reportCenterSummary');
     state.capAsOf=value('reportCenterCapDate');state.title=value('reportCenterTitle');state.notes=value('managementNotes');
     state.area=value('reportCenterArea')||'ALL';state.visitId=value('reportCenterVisit');
     state.visitSource=value('reportCenterVisitSource')==='current'?'current':'saved';
@@ -244,6 +247,7 @@
   function exportExcel(){
     if(typeof XLSX==='undefined')return alert('Excel kütüphanesi yüklenemedi.');
     const doc=currentDocument(),wb=XLSX.utils.book_new();
+    if(window.InfoNote){const rows=window.InfoNote.excelRows(doc),sheet=XLSX.utils.aoa_to_sheet(rows);sheet['!cols']=[{wch:38},{wch:80}];XLSX.utils.book_append_sheet(wb,sheet,'Bilgi_Notu');}
     for(const b of doc.blocks){
       if(!b.sheet)continue;
       const rows=b.kind==='table'?[b.headers,...b.rows.map(r=>r.map(cell))]:[[b.text]];
@@ -252,14 +256,16 @@
       sheet['!cols']=rows[0].map((x,i)=>({wch:Math.max(14,Math.min(48,...rows.slice(0,100).map(r=>String(r[i]??'').length+2)))}));
       XLSX.utils.book_append_sheet(wb,sheet,b.sheet);
     }
+    if(window.InfoNote)return window.InfoNote.excel(wb,doc,fileName('xlsx')).catch(error=>alert('Bilgi notu Excel hazırlanamadı: '+error.message));
     XLSX.writeFile(wb,fileName('xlsx'));
   }
   function exportPDF(){
     if(typeof pdfMake==='undefined')return alert('PDF kütüphanesi yüklenemedi.');
-    return window.safeDownloadPdf(window.IcaoVisitReport.pdfDefinition(currentDocument()),fileName('pdf'));
+    const doc=currentDocument();if(window.InfoNote)return window.InfoNote.pdf({...doc,fileName:fileName('pdf')}).catch(error=>alert('Bilgi notu hazırlanamadı: '+error.message));
+    return window.safeDownloadPdf(window.IcaoVisitReport.pdfDefinition(doc),fileName('pdf'));
   }
   async function exportWord(){
-    try{await window.IcaoVisitReport.downloadWord(currentDocument(),fileName('docx'));}
+    try{if(window.InfoNote)await window.InfoNote.word(currentDocument(),fileName('docx'));else await window.IcaoVisitReport.downloadWord(currentDocument(),fileName('docx'));}
     catch(err){alert('Word raporu oluşturulamadı: '+err.message);}
   }
 

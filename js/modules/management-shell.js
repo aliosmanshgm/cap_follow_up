@@ -18,8 +18,8 @@
     function usableCapRows(){
         try{return window.CapCurrentSource.current().rows.filter(r=>r&&r.pq&&(!window.isUsableCapStep||isUsableCapStep(r)));}catch(_){return[];}
     }
-    function capSummary(){
-        const rows=usableCapRows(),byPq=new Map();
+    function capSummary(filtered=false){
+        const rows=filtered&&typeof window.getFilteredData==='function'?window.getFilteredData().filter(r=>window.CapCurrentSource.usable(r)):usableCapRows(),byPq=new Map();
         rows.forEach(r=>{const k=String(r.pq||'');if(!byPq.has(k))byPq.set(k,[]);byPq.get(k).push(r);});
         let completed=0,late=0,ongoing=0;
         byPq.forEach(items=>{
@@ -60,14 +60,14 @@
     }
 
     function capHeaderHtml(activeTab){
-        const section=TAB_TO_SECTION[activeTab]||'portfolio',cfg=CAP_SECTIONS[section],sum=capSummary(),val=validationSummary();
+        const section=TAB_TO_SECTION[activeTab]||'portfolio',cfg=CAP_SECTIONS[section],sum=capSummary(section==='portfolio');
         const phases=Object.entries(CAP_SECTIONS).map(([key,x])=>`<button type="button" class="cap-hub-phase ${key===section?'active':''}" onclick="openCapHub('${key}')"><span class="cap-hub-phase-order">${x.order}</span><span>${x.icon}</span><span>${esc(x.label)}</span></button>`).join('');
         const tools=cfg.tools.map(t=>`<button type="button" class="cap-hub-tool ${t.tab===activeTab?'active':''}" onclick="openCapHubView('${esc(t.tab)}')">${t.icon} ${esc(t.label)}</button>`).join('');
         return `<section class="cap-hub-header">
-            <div class="cap-hub-title-row"><div><div class="cap-hub-eyebrow">Operasyon · CAP Yönetimi</div><h2>📋 CAP Yönetimi</h2><p>CAP portföyü, termin riski, iş akışı, veri eksikleri ve ICAO kapanışlarını tek merkezden yönetin. Validasyon projeksiyonu ayrı olarak Validasyon Hazırlığı ekranında tutulur.</p></div><div class="cap-hub-title-actions"><button type="button" class="btn-outline" onclick="switchTab('validation-readiness')">🎯 Validasyon Hazırlığı</button><button type="button" onclick="openReportingProfile('executive')">📝 Yönetici Raporu</button></div></div>
-            <div class="cap-hub-kpis"><span><b>${sum.pqCount}</b> CAP/PQ</span><span><b>${sum.actionCount}</b> CAP adımı</span><span><b>${sum.completed}</b> tamamlanan PQ</span><span><b>${sum.late}</b> gecikme riski</span><span><b>${val.total||0}</b> validasyon adayı</span><span><b>${sum.closed}</b> ICAO kapalı</span></div>
+            <div class="cap-hub-title-row"><div><div class="cap-hub-eyebrow">Operasyon · CAP Yönetimi</div><h2>${section==='portfolio'?'CAP Portföyü':'CAP Yönetimi'}</h2><p>${section==='portfolio'?'Seçili kapsamın ilerlemesini, açık CAP adımlarını ve termin risklerini takip edin.':esc(cfg.description)}</p></div><div class="cap-hub-title-actions"><button type="button" class="btn-outline" onclick="switchTab('validation-readiness')">🎯 Validasyon Hazırlığı</button><button type="button" onclick="openReportingProfile('executive')">📝 Yönetici Raporu</button></div></div>
+            <div class="cap-portfolio-kpis"><div><span>Kapsamdaki PQ</span><strong>${sum.pqCount}</strong><small>${sum.actionCount} CAP adımı</small></div><div class="complete"><span>CAP adımları tamam</span><strong>${sum.completed}</strong><small>ICAO validasyonu ayrıca izlenir</small></div><div><span>CAP çalışması açık</span><strong>${sum.pqCount-sum.completed}</strong><small>${sum.ongoing} PQ plan doğrultusunda</small></div><div class="risk"><span>Gecikme riski</span><strong>${sum.late}</strong><small>En az bir gecikmiş adımı olan PQ</small></div></div>
             <div class="cap-hub-process">${phases}</div>
-            <div class="cap-hub-subnav"><div><b>${cfg.icon} ${esc(cfg.label)}</b><small>${esc(cfg.description)}</small></div><div class="cap-hub-tools">${tools}</div></div>
+            ${section==='portfolio'?'':`<div class="cap-hub-subnav"><div><b>${cfg.icon} ${esc(cfg.label)}</b><small>${esc(cfg.description)}</small></div><div class="cap-hub-tools">${tools}</div></div>`}
         </section>`;
     }
     function ensureCapHeaders(){

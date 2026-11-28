@@ -13,7 +13,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.10/pdfmake.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.10/vfs_fonts.js"></script>
-    <link rel="stylesheet" href="css/app.css?v=20261128-v1.0-rc1.4.30">
+    <link rel="stylesheet" href="css/app.css?v=20261128-v1.0-rc1.4.31">
 </head>
 <body>
 
@@ -145,7 +145,7 @@
                 <button onclick="toggleFiltersPanel()" class="btn-outline header-primary-action">🔎 Filtreler</button>
                 <button type="button" id="activeScreenPdfBtn" onclick="exportPDF()" style="background:#dc2626;" title="Aktif ekranı PDF olarak dışa aktar">📄 Ekran PDF</button>
                 <button type="button" id="activeScreenExcelBtn" onclick="exportExcel()" style="background:#059669;" title="Aktif ekranı Excel olarak dışa aktar">📊 Ekran Excel</button>
-                <button type="button" id="appReleaseBadge" class="system-connection-badge ok release-badge" onclick="openSystemHealthModal()" title="Release Candidate sistem kontrolünü aç">RC1.4.30 · v1.0</button>
+                <button type="button" id="appReleaseBadge" class="system-connection-badge ok release-badge" onclick="openSystemHealthModal()" title="Release Candidate sistem kontrolünü aç">RC1.4.31 · v1.0</button>
                 <button type="button" id="systemConnectionBadge" class="system-connection-badge checking" onclick="openSystemHealthModal()" title="Sistem bağlantı ve kayıt durumunu görüntüle">⚪ Kontrol ediliyor</button>
                 <div class="more-actions-wrap">
                     <button class="btn-outline" onclick="toggleMoreActions(event)">⚙️ Diğer <span style="font-size:10px;">▼</span></button>
@@ -636,9 +636,9 @@
             <div id="assessmentImpactRoot" class="assessment-impact-shell">
                 <div class="assessment-impact-header">
                     <div>
-                        <span class="assessment-impact-eyebrow">FAZ 10 · DEĞERLENDİRME DÖNEMLERİ</span>
-                        <h2>📈 ICAO Değerlendirme Dönemleri &amp; EI Etki Analizi</h2>
-                        <p>Resmî Assessment Event / EI Snapshot kayıtlarını zaman ekseninde karşılaştırır; alan bazlı yeniden değerlendirmeyi, PQ sürüm/denominator değişimini ve son resmî değerlendirme sonrası validasyon hazırlığını ayrı katmanlarda gösterir.</p>
+                        <span class="assessment-impact-eyebrow">Analiz · Dönem ayrıntıları</span>
+                        <h2>📈 Değerlendirme Ayrıntıları ve PQ Etkisi</h2>
+                        <p>Bir değerlendirme seçerek önceki döneme göre alan farkını, değişen PQ’ları ve sürüm/payda değişikliklerini inceleyin. Genel EI ve ziyaret özeti Dashboard’dadır.</p>
                     </div>
                     <div class="assessment-impact-actions">
                         <button type="button" class="btn-outline" onclick="renderAssessmentImpactCenter()">↻ Yenile</button>
@@ -647,14 +647,14 @@
                     </div>
                 </div>
                 <div id="assessmentImpactSourceInfo" class="assessment-impact-source">Assessment Event / EI Snapshot kaynağı hazırlanıyor...</div>
-                <div class="assessment-impact-kpis">
+                <div class="assessment-impact-kpis" style="display:none">
                     <div><span>İlk Resmî EI</span><strong id="assessmentImpactKpiFirst">-</strong><small>İlk resmî snapshot</small></div>
                     <div><span>Güncel Resmî EI</span><strong id="assessmentImpactKpiCurrent">-</strong><small>Son official snapshot</small></div>
                     <div><span>Toplam Değişim</span><strong id="assessmentImpactKpiDelta">-</strong><small>İlk → güncel</small></div>
                     <div><span>Resmî Değerlendirme</span><strong id="assessmentImpactKpiEvents">0</strong><small>CMAA / OSVA / ICVM vb.</small></div>
                 </div>
                 <section class="assessment-impact-card">
-                    <div class="assessment-impact-section-title"><div><span>Resmî zaman çizgisi</span><h3>Eylül 2024’ten Günümüze Değerlendirme Dönemleri</h3></div><small>Bir döneme tıklayarak ayrıntılı etkiyi inceleyin.</small></div>
+                    <div class="assessment-impact-section-title"><div><span>Resmî zaman çizgisi</span><h3>Değerlendirme seçimi</h3></div><small>Bir döneme tıklayarak ayrıntılı etkiyi inceleyin.</small></div>
                     <div id="assessmentImpactTimeline" class="assessment-impact-timeline"><div class="assessment-impact-empty">Resmî değerlendirmeler yükleniyor...</div></div>
                 </section>
                 <section class="assessment-impact-card">
@@ -678,9 +678,7 @@
                     </div>
                     <div id="assessmentImpactPqChanges"></div>
                 </section>
-                <section class="assessment-impact-card">
-                    <div id="assessmentImpactSinceLast"></div>
-                </section>
+                <section class="assessment-impact-card" hidden><div id="assessmentImpactSinceLast"></div></section>
                 <section class="assessment-impact-card">
                     <div class="assessment-impact-section-title"><div><span>Resmî olmayan katman</span><h3>Taslak / Geçici Değerlendirmeler</h3></div><small>Bu kayıtlar resmî EI tarihçesine dahil edilmez.</small></div>
                     <div id="assessmentImpactPending" class="assessment-impact-pending-grid"><div class="assessment-impact-empty compact">Taslak/geçici kayıtlar yükleniyor...</div></div>
@@ -782,7 +780,7 @@
                     <span>🗓️ Genel ve Alan Bazında Hedef Tablosu</span>
                     <button onclick="showGapReport()" style="background: var(--danger); font-size: 11px; padding: 4px 10px; border-radius: 6px;">🔍 Kök Neden: Neden Ulaşılamıyor?</button>
                 </h4>
-                <p style="font-size:12px; color:var(--muted); margin-top:0;">Hesaplama PQ bazındadır: bir PQ, ancak o PQ'ya ait tüm dolu CAP adımları tamamlandığında EI projeksiyonuna eklenir. Tarih, ilgili PQ'nun tüm adımları içindeki en geç hedef/tamamlanma tarihidir.</p>
+                <p style="font-size:12px; color:var(--muted); margin-top:0;">CMAA başlangıcı ve ziyaret aşamaları ortak ICAO kayıtlarından alınır. Taslak sonuçlar kendi sütununda gösterilir. Hedef tarihleri CAP planına ve başarılı ICAO validasyonu varsayımına dayanır; resmî EI değildir.</p>
                 <div style="overflow-x:auto;">
                     <table id="milestoneTable" class="milestone-table" style="min-width: 1120px;">
                         <thead><tr id="milestoneHeaderRow"><th style="text-align: left; width: 18%;">Denetim Alanı / Kapsam</th><th>CMAA (Başlangıç)</th><th>ICAO Validasyonu</th><th>Mevcut EI</th><th>%60 Hedefi</th><th>%70 Hedefi</th><th>%80 Hedefi</th><th>%90 Hedefi</th><th>%100 Hedefi</th></tr></thead>
@@ -1490,7 +1488,7 @@
                 <table class="notification-table">
                     <thead><tr><th>Seviye</th><th>Bildirim</th><th>Kaynak</th><th>Zaman / Durum</th><th>Hedef</th><th>Erteleme</th><th>İşlem</th></tr></thead>
                     <tbody id="notificationTableBody"><tr><td colspan="7" class="notification-empty">Bildirimler hazırlanıyor...</td></tr></tbody>
-                </table>
+                </table><div class="notification-pagination"><span id="notificationPageStatus"></span><button id="notificationPagePrev" type="button" class="btn-outline" onclick="changeNotificationPage(-1)">← Önceki</button><button id="notificationPageNext" type="button" class="btn-outline" onclick="changeNotificationPage(1)">Sonraki →</button></div>
             </div>
         </div>
 
@@ -1508,9 +1506,9 @@
                     <div class="report-center-actions">
                         <button type="button" class="btn-outline" onclick="refreshReportingCenter()">↻ Yenile</button>
                         <button type="button" class="btn-outline" onclick="copyReportingCenterText()">📋 Metni Kopyala</button>
-                        <button type="button" style="background:#059669" onclick="exportReportingCenterExcel()">📊 Paket Excel</button>
-                        <button type="button" class="btn-outline" onclick="exportReportingCenterWord()">📝 Paket Word</button>
-                        <button type="button" style="background:#dc2626" onclick="exportReportingCenterPDF()">📄 Paket PDF</button>
+                        <button type="button" style="background:#059669" onclick="exportReportingCenterExcel()">📊 Bilgi Notu + Veri Eki Excel</button>
+                        <button type="button" class="btn-outline" onclick="exportReportingCenterWord()">📝 Bilgi Notu Word</button>
+                        <button type="button" style="background:#dc2626" onclick="exportReportingCenterPDF()">📄 Bilgi Notu PDF</button>
                     </div>
                 </div>
 
@@ -1558,7 +1556,14 @@
                         </div>
 
                         <div class="report-center-control-card">
-                            <h3>4. Rapor Notu</h3>
+                            <h3>4. Bilgi Notu Künyesi</h3>
+                            <label for="reportCenterRecipient">Arz edildiği / gönderildiği makam</label>
+                            <input id="reportCenterRecipient" type="text" placeholder="Makam veya alıcı" oninput="refreshReportingCenter()">
+                            <label for="reportCenterPreparedBy">Hazırlayan birim / kurum</label>
+                            <input id="reportCenterPreparedBy" type="text" oninput="refreshReportingCenter()">
+                            <label for="reportCenterSummary">Özet <small>(boşsa otomatik hazırlanır)</small></label>
+                            <textarea id="reportCenterSummary" class="report-textarea" rows="5" oninput="refreshReportingCenter()"></textarea>
+                            <label for="managementNotes">İlave değerlendirme</label>
                             <textarea id="managementNotes" class="report-textarea" rows="6" placeholder="Yönetici değerlendirmesi, toplantı notu, ICAO sunum notu..." oninput="refreshReportingCenter()"></textarea>
                             <button type="button" class="btn-outline" style="width:100%;justify-content:center;margin-top:8px" onclick="resetReportingCenter()">↺ Varsayılanlara Dön</button>
                         </div>
@@ -1581,7 +1586,8 @@
                             <p style="font-size:12px; color:var(--muted); margin:0;">Aktif filtreleri dikkate alarak Türkiye geneli ve/veya alan özelinde PQ, CAP adımı, seçili tarih projeksiyonu, EI etkisi ve gecikme detaylarını üretir.</p>
                         </div>
                         <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                            <button type="button" onclick="exportStrategicReportPDF()" style="background:#dc2626;">📄 Özel PDF</button>
+                            <button type="button" onclick="exportStrategicReportPDF()" style="background:#dc2626;">📄 Bilgi Notu PDF</button>
+                            <button type="button" class="btn-outline" onclick="exportStrategicReportWord()">📝 Bilgi Notu Word</button>
                             <button type="button" onclick="exportStrategicReportExcel()" style="background:#059669;">📊 Özel Excel</button>
                         </div>
                     </div>
@@ -1609,11 +1615,7 @@
         </div>
 
         <div id="tab-trend" class="tab-content">
-            <div class="table-wrapper" style="margin-bottom: 25px; padding: 20px;">
-                <h3 style="margin-top:0; color:var(--primary); font-size: 15px;">🧭 EI Yol Haritası (Arşiv Bazlı Katmanlı Görünüm)</h3>
-                <p style="font-size: 12px; color: var(--muted); margin-top: 0;">Önceki çizgi grafik, yüzde ve eylem adedini aynı anda gösterdiği için karar desteği açısından zayıf kalıyordu. Bu grafik artık her arşivde CMAA başlangıç, ICAO validasyon katkısı, tamamlanmış CAP katkısı ve açık CAP potansiyelini aynı EI ölçeğinde gösterir.</p>
-                <div style="height: 320px; width: 100%;"><canvas id="historicalTrendChartCanvas"></canvas></div>
-            </div>
+            <div class="analysis-context-bar"><div><b>Arşivler Arası CAP Değişimi</b><p>İki kayıt tarihi arasındaki CAP ilerlemesini ve değişen PQ’ları karşılaştırın.</p></div><button type="button" class="btn-outline" onclick="switchTab('dashboard')">Resmî EI ve ziyaret aşamaları ↗</button></div>
 
             <div class="controls" style="margin-bottom: 25px; padding: 25px; background: var(--card); border: 1px solid var(--border); border-radius: 12px;">
                 <div style="display: flex; gap: 20px; align-items: center; width: 100%;">
@@ -2217,8 +2219,8 @@
         
                         <div id="pqDbViewCatalog" class="pqdb-view">
                             <div class="pqdb-toolbar">
+                                <div><label>Alan / SSP</label><select id="pqDbCatalogArea" onchange="pqDbCatalogAreaChanged()"></select></div>
                                 <div><label>Sürüm / Revizyon</label><select id="pqDbCatalogEdition" onchange="pqDbCatalogEditionChanged()"></select></div>
-                                <div><label>Alan / SSP</label><select id="pqDbCatalogArea" onchange="pqDbCatalogEditionChanged()"></select></div>
                                 <div><label>Değerlendirme Türü</label><select id="pqDbCatalogMode" onchange="renderIcaoPqLibraryModule()"><option value="all">Tümü</option><option value="On-site">On-site</option><option value="Off-site">Off-site</option></select></div>
                                 <div><label>CE</label><select id="pqDbCatalogCe" onchange="renderIcaoPqLibraryModule()"><option value="all">Tüm CE'ler</option></select></div>
                                 <div><label>PPQ</label><select id="pqDbCatalogPpq" onchange="renderIcaoPqLibraryModule()"><option value="all">Tümü</option><option value="yes">PPQ</option><option value="no">PPQ Değil</option></select></div>
@@ -2238,9 +2240,9 @@
         
                         <div id="pqDbViewCompare" class="pqdb-view">
                             <div class="pqdb-compare-head">
+                                <div><label>Alan / SSP</label><select id="pqDbCompareArea" onchange="pqDbCompareAreaChanged()"></select></div>
                                 <div><label>Hedef Sürüm</label><select id="pqDbCompareTarget" onchange="pqDbCompareTargetChanged()"></select></div>
                                 <div><label>Referans / Önceki Sürüm</label><select id="pqDbCompareBase" onchange="renderIcaoPqLibraryModule()"></select></div>
-                                <div><label>Alan / SSP</label><select id="pqDbCompareArea" onchange="pqDbCompareTargetChanged()"></select></div>
                                 <button type="button" onclick="renderIcaoPqLibraryModule()">Kıyasla</button>
                             </div>
                             <div class="pqdb-change-kpis">
@@ -2639,31 +2641,33 @@
 </div>
 
 
-<script src="js/services/cap-current-source.js?v=20261128-v1.0-rc1.4.30"></script>
-<script src="js/services/visit-outcomes.js?v=20261128-v1.0-rc1.4.30"></script>
-<script src="js/app.js?v=20261128-v1.0-rc1.4.30"></script>
-<script src="js/modules/access-control.js?v=20261128-v1.0-rc1.4.30"></script>
-<script src="js/modules/visit-sync.js?v=20261128-v1.0-rc1.4.30"></script>
-<script src="js/modules/visit-hub.js?v=20261128-v1.0-rc1.4.30"></script>
-<script src="js/modules/state-compliance.js?v=20261128-v1.0-rc1.4.30"></script>
-<script src="js/modules/assessment-events.js?v=20261128-v1.0-rc1.4.30"></script>
-<script src="js/modules/official-ei-management.js?v=20261128-v1.0-rc1.4.30"></script>
-<script src="js/modules/official-ei-automation.js?v=20261128-v1.0-rc1.4.30"></script>
-<script src="js/parsers/pq-docx-parser.js?v=20261128-v1.0-rc1.4.30"></script>
-<script src="js/modules/pq-linkage.js?v=20261128-v1.0-rc1.4.30"></script>
-<script src="js/modules/validation-readiness.js?v=20261128-v1.0-rc1.4.30"></script>
-<script src="js/modules/assessment-impact.js?v=20261128-v1.0-rc1.4.30"></script>
-<script src="js/modules/management-shell.js?v=20261128-v1.0-rc1.4.30"></script>
-<script src="js/modules/drive-documents.js?v=20261128-v1.0-rc1.4.30"></script>
-<script src="js/services/pq-repository.js?v=20261128-v1.0-rc1.4.30"></script>
-<script src="js/modules/pq-library.js?v=20261128-v1.0-rc1.4.30"></script>
-<script src="js/modules/responsibility-registry.js?v=20261128-v1.0-rc1.4.30"></script>
-<script src="js/modules/system-integrity.js?v=20261128-v1.0-rc1.4.30"></script>
-<script src="js/modules/action-center.js?v=20261128-v1.0-rc1.4.30"></script>
-<script src="js/modules/notification-center.js?v=20261128-v1.0-rc1.4.30"></script>
-<script src="js/modules/reporting-center.js?v=20261128-v1.0-rc1.4.30"></script>
-<script src="js/modules/dashboard-overview.js?v=20261128-v1.0-rc1.4.30"></script>
-<script src="js/services/native-docx-writer.js?v=20261128-v1.0-rc1.4.30"></script>
-<script src="js/modules/icao-visit-report.js?v=20261128-v1.0-rc1.4.30"></script>
+<script src="js/services/cap-current-source.js?v=20261128-v1.0-rc1.4.31"></script>
+<script src="js/services/visit-outcomes.js?v=20261128-v1.0-rc1.4.31"></script>
+<script src="js/app.js?v=20261128-v1.0-rc1.4.31"></script>
+<script src="js/modules/access-control.js?v=20261128-v1.0-rc1.4.31"></script>
+<script src="js/modules/visit-sync.js?v=20261128-v1.0-rc1.4.31"></script>
+<script src="js/modules/visit-hub.js?v=20261128-v1.0-rc1.4.31"></script>
+<script src="js/modules/state-compliance.js?v=20261128-v1.0-rc1.4.31"></script>
+<script src="js/modules/assessment-events.js?v=20261128-v1.0-rc1.4.31"></script>
+<script src="js/modules/official-ei-management.js?v=20261128-v1.0-rc1.4.31"></script>
+<script src="js/modules/official-ei-automation.js?v=20261128-v1.0-rc1.4.31"></script>
+<script src="js/parsers/pq-docx-parser.js?v=20261128-v1.0-rc1.4.31"></script>
+<script src="js/modules/pq-linkage.js?v=20261128-v1.0-rc1.4.31"></script>
+<script src="js/modules/validation-readiness.js?v=20261128-v1.0-rc1.4.31"></script>
+<script src="js/modules/assessment-impact.js?v=20261128-v1.0-rc1.4.31"></script>
+<script src="js/modules/management-shell.js?v=20261128-v1.0-rc1.4.31"></script>
+<script src="js/modules/drive-documents.js?v=20261128-v1.0-rc1.4.31"></script>
+<script src="js/services/pq-repository.js?v=20261128-v1.0-rc1.4.31"></script>
+<script src="js/modules/pq-library.js?v=20261128-v1.0-rc1.4.31"></script>
+<script src="js/modules/responsibility-registry.js?v=20261128-v1.0-rc1.4.31"></script>
+<script src="js/modules/system-integrity.js?v=20261128-v1.0-rc1.4.31"></script>
+<script src="js/modules/action-center.js?v=20261128-v1.0-rc1.4.31"></script>
+<script src="js/modules/notification-center.js?v=20261128-v1.0-rc1.4.31"></script>
+<script src="js/modules/reporting-center.js?v=20261128-v1.0-rc1.4.31"></script>
+<script src="js/modules/dashboard-overview.js?v=20261128-v1.0-rc1.4.31"></script>
+<script src="js/modules/ei-goals.js?v=20261128-v1.0-rc1.4.31"></script>
+<script src="js/services/native-docx-writer.js?v=20261128-v1.0-rc1.4.31"></script>
+<script src="js/modules/info-note.js?v=20261128-v1.0-rc1.4.31"></script>
+<script src="js/modules/icao-visit-report.js?v=20261128-v1.0-rc1.4.31"></script>
 </body>
 </html>
