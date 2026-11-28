@@ -39,9 +39,11 @@
   function endOfMonth(){const d=today();return new Date(d.getFullYear(),d.getMonth()+1,0);}
   function dueDateOf(t){return parseDate(t.followUpDate||t.targetDate||'');}
   function timing(t){const d=dueDateOf(t),now=today();if(!d)return{code:'no_date',days:null};const diff=dayDiff(d,now);if(diff<0)return{code:'overdue',days:Math.abs(diff)};if(diff===0)return{code:'today',days:0};return{code:'future',days:diff};}
-  function autoTask(base){
-    const key=`auto::${base.sourceType}::${safeKey(base.sourceId)}`;
-    const overlay=obj(state.overrides[safeKey(key)]||state.overrides[key]);
+  const autoKey=(type,id)=>`auto::${type}::${safeKey(id)}`;
+  const overrideFor=key=>obj(state.overrides[safeKey(key)]||state.overrides[key]);
+  function autoTask(base, relatedKeys=[]){
+    const key=autoKey(base.sourceType,base.sourceId);
+    const overlay=Object.assign({},...relatedKeys.map(overrideFor),overrideFor(key));
     let status=overlay.status||base.defaultStatus||'new';
     // Kaynak hâlâ otomatik görev üretiyorsa kullanıcı tarafından "tamamlandı" işaretlenmesi kaynağı kapatmış sayılmaz.
     if(status==='completed')status='verification';
@@ -56,8 +58,10 @@
       if(!a||!a.row||a.code==='completed')return;
       if(!['late','upcoming','date_risk'].includes(a.code))return;
       const r=a.row,m=master[a.pq]||a.master||{},step=text(r.step)||'-',area=text(a.area||m.alan).toUpperCase();
-      const title=a.code==='late'?`Gecikmiş CAP adımı: PQ ${a.pq} / Adım ${step}`:a.code==='date_risk'?`CAP hedef tarihi eksik: PQ ${a.pq} / Adım ${step}`:`Yaklaşan CAP termini: PQ ${a.pq} / Adım ${step}`;
-      const priority=a.code==='late'?(Number(a.delayDays||0)>=30?'critical':'high'):(a.code==='date_risk'?'high':(Number(a.daysRemaining||99)<=7?'high':'medium'));
+      if(window.isPqEffectivelyOfficiallyClosed?.(a.pq,m))return;
+      const dateIssue=window.dqIsMissing?.(r.estDate,['KAPATILDI'])||!text(r.estDate)?'eksik':'geçersiz';
+      const title=a.code==='late'?`Gecikmiş CAP adımı: PQ ${a.pq} / Adım ${step}`:a.code==='date_risk'?`CAP hedef tarihi ${dateIssue}: PQ ${a.pq} / Adım ${step}`:`Yaklaşan CAP termini: PQ ${a.pq} / Adım ${step}`;
+      const priority=a.code==='late'?(Number(a.delayDays||0)>=30?'critical':'high'):(a.code==='date_risk'?'high':(Number(a.daysRemaining??99)<=7?'high':'medium'));
       tasks.push(autoTask({sourceType:'cap',sourceId:`${a.pq}::${step}`,title,description:text(r.action),area,pq:a.pq,step,priority,owner:text(m.sorumlu),unit:text(r.office),targetDate:a.targetDate?isoDate(a.targetDate):text(r.estDate),defaultStatus:'new',route:{tab:'list',pq:a.pq},meta:{classification:a.code,delayDays:a.delayDays||0,daysRemaining:a.daysRemaining}}));
     });
     return tasks;
@@ -83,9 +87,8 @@
       tasks.push(autoTask({sourceType:'visit',sourceId:`prepare::${v.id}`,title:`${overdue?'Ziyaret tarihi geçti':'Yaklaşan ziyaret hazırlığı'}: ${v.visitName||'Adsız ziyaret'}`,description:`${arr(v.areas).join(', ')||'-'} · ${v.location||'-'} · Durum: ${v.status||'-'}`,priority,owner:'',unit:'',targetDate:isoDate(start),defaultStatus:'in_progress',route:{tab:'visits',visitId:v.id},meta:{visitId:v.id,daysRemaining:diff}}));
     });
     // Tamamlanan ICAO ziyaretinde resmî sonuç kaydı yoksa ayrıca aksiyon üret.
-    visitRows().filter(v=>v&&v.visitType==='icao_official'&&v.status==='completed').forEach(v=>{
-      const records=Object.values(obj(v.icaoValidation&&v.icaoValidation.records)).filter(r=>r&&!r.isDeleted);
-      if(!records.length)tasks.push(autoTask({sourceType:'visit',sourceId:`result::${v.id}`,title:`ICAO ziyaret sonuçları sisteme girilmeli: ${v.visitName||'ICAO Ziyareti'}`,description:'Ziyaret tamamlandı ancak PQ bazlı ICAO validasyon sonucu bulunmuyor.',priority:'high',defaultStatus:'verification',route:{tab:'icao-visit-validation',visitId:v.id},meta:{visitId:v.id}}));
+    visitRows().filter(v=>window.officialVisitNeedsResults?.(v)).forEach(v=>{
+      tasks.push(autoTask({sourceType:'visit',sourceId:`result::${v.id}`,title:`ICAO ziyaret sonuçları sisteme girilmeli: ${v.visitName||'ICAO Ziyareti'}`,description:'Ziyaret tamamlandı ancak PQ bazlı ICAO validasyon sonucu bulunmuyor.',priority:'high',defaultStatus:'verification',route:{tab:'icao-visit-validation',visitId:v.id},meta:{visitId:v.id}}));
     });
     return tasks;
   }
@@ -119,16 +122,41 @@
     });
   }
 
-  function buildIntegrityTasks(){
+  function buildIntegrityTasks(visitTasks){
     if(typeof window.buildSystemIntegrityModel!=='function')return[];
     let model;try{model=window.buildSystemIntegrityModel({silent:true});}catch(_){return[];}
-    return arr(model&&model.issues).filter(i=>['critical','high'].includes(i.severity)).map(i=>autoTask({sourceType:'integrity',sourceId:i.id,title:`${i.severity==='critical'?'Kritik':'Yüksek'} veri bütünlüğü sorunu: ${i.record}`,description:i.problem,priority:i.severity==='critical'?'critical':'high',defaultStatus:'verification',route:{integrityIssueId:i.id,integrityAction:i.action||{}},meta:{domain:i.domain,code:i.code,recommendation:i.recommendation||''}}));
+    const issues=arr(model?.issues).filter(i=>['critical','high'].includes(i.severity));
+    const visitSourceIds=new Set(visitTasks.map(t=>t.sourceId));
+    const aliases=new Map();
+    const visible=[];
+    for (const issue of issues) {
+      const {primaryTaskSourceId,legacyIssueId,relatedIssueIds=[]}=issue.action||{};
+      const canonical=visitSourceIds.has(primaryTaskSourceId) ? autoKey('visit',primaryTaskSourceId) : '';
+      const ownKey=autoKey('integrity',issue.id);
+      const target=canonical||ownKey;
+      const previous=aliases.get(target)||[];
+      for(const id of relatedIssueIds) previous.push(autoKey('integrity',id));
+      if(legacyIssueId&&legacyIssueId!==issue.id) previous.push(autoKey('integrity',legacyIssueId));
+      if(canonical) previous.push(ownKey);
+      else visible.push(issue);
+      if(previous.length) aliases.set(target,previous);
+    }
+    for (let index=0;index<visitTasks.length;index++) {
+      const task=visitTasks[index],related=aliases.get(task.key);
+      if(related?.length) visitTasks[index]=autoTask(task,related);
+    }
+    return visible.map(i=>autoTask({sourceType:'integrity',sourceId:i.id,title:`${i.severity==='critical'?'Kritik':'Yüksek'} veri bütünlüğü sorunu: ${i.record}`,
+      description:i.problem,area:i.action?.area||'',pq:i.action?.pq||'',priority:i.severity==='critical'?'critical':'high',
+      defaultStatus:'verification',route:{integrityAction:i.action||{}},meta:{domain:i.domain,code:i.code,recommendation:i.recommendation||''}},
+      aliases.get(autoKey('integrity',i.id))));
   }
 
   function manualTasks(){return Object.entries(obj(state.manual)).filter(([,r])=>r&&!r.isDeleted).map(([id,r])=>({key:`manual::${id}`,id,isAuto:false,sourceType:r.sourceType||'manual',sourceId:r.sourceId||'',title:r.title||'Adsız görev',description:r.description||'',area:r.area||'',pq:r.pq||'',step:r.step||'',status:r.status||'new',priority:priorityOf(r.priority),owner:r.owner||'',unit:r.unit||'',targetDate:r.targetDate||'',followUpDate:r.followUpDate||'',notes:r.notes||'',route:r.route||{},meta:r.meta||{},createdAt:r.createdAt||'',updatedAt:r.updatedAt||''}));}
 
   function allTasks(){
-    const map=new Map();[...buildCapTasks(),...buildValidationTasks(),...buildVisitTasks(),...buildObjectionTasks(),...buildFollowTasks(),...buildConsultationTasks(),...buildIntegrityTasks(),...manualTasks()].forEach(t=>map.set(t.key,t));
+    const visitTasks=buildVisitTasks();
+    const integrityTasks=buildIntegrityTasks(visitTasks);
+    const map=new Map();[...buildCapTasks(),...buildValidationTasks(),...visitTasks,...buildObjectionTasks(),...buildFollowTasks(),...buildConsultationTasks(),...integrityTasks,...manualTasks()].forEach(t=>map.set(t.key,t));
     return [...map.values()].map(t=>({...t,timing:timing(t)})).sort((a,b)=>{
       const sr={overdue:0,today:1,future:2,no_date:3},sa=sr[a.timing.code]??9,sb=sr[b.timing.code]??9;if(sa!==sb)return sa-sb;
       if((PRIORITY[b.priority]?.rank||0)!==(PRIORITY[a.priority]?.rank||0))return(PRIORITY[b.priority]?.rank||0)-(PRIORITY[a.priority]?.rank||0);
@@ -206,13 +234,14 @@
   async function saveSettings(){const d=db();if(!d||!firebase.auth().currentUser)return alert('Ayar kaydetmek için giriş gereklidir.');const settings={capLeadDays:Math.max(1,Number((document.getElementById('actionCapLeadDays')||{}).value)||15),visitLeadDays:Math.max(1,Number((document.getElementById('actionVisitLeadDays')||{}).value)||14),updatedAt:new Date().toISOString(),updatedBy:actor()};try{await d.ref(`${PATH}/settings`).update(settings);if(typeof window.showAppRuntimeToast==='function')window.showAppRuntimeToast('Aksiyon eşik ayarları kaydedildi.','success');}catch(err){alert('Ayarlar kaydedilemedi: '+(err.message||err));}}
 
   function openSource(key){const t=findTask(key);if(!t)return;const r=t.route||{};
-    if(r.integrityIssueId&&typeof window.navigateSystemIntegrityIssue==='function'){window.switchTab&&window.switchTab('quality');setTimeout(()=>window.navigateSystemIntegrityIssue(r.integrityIssueId),80);return;}
-    if(r.tab==='list'){window.switchTab&&window.switchTab('list');setTimeout(()=>{try{if(typeof window.togglePQ==='function')window.togglePQ(String(r.pq||t.pq).replace(/\./g,'-'));}catch(_){}},80);return;}
+    if(r.integrityAction) return window.openIntegritySource?.(r.integrityAction);
+    if(r.integrityIssueId) return window.navigateSystemIntegrityIssue?.(r.integrityIssueId);
+    if(r.tab==='list') return window.openSmartPQ?.(r.pq||t.pq);
     if(r.tab==='validation-readiness'){window.switchTab&&window.switchTab('validation-readiness');return;}
-    if(r.tab==='visits'){window.switchTab&&window.switchTab('visits');setTimeout(()=>{if(r.visitId&&typeof window.viewVisitDetail==='function')window.viewVisitDetail(r.visitId);},80);return;}
+    if(r.tab==='visits'&&r.visitId) return window.openVisitManagementVisit?.(r.visitId);
     if(r.tab==='icao-visit-validation'){if(r.visitId&&typeof window.openIcaoOfficialVisitValidation==='function'){window.openIcaoOfficialVisitValidation(r.visitId);if(r.pq)setTimeout(()=>{try{if(typeof window.selectIcaoValidationPq==='function')window.selectIcaoValidationPq(r.pq);}catch(_){}},100);}else window.switchTab&&window.switchTab('icao-visit-validation');return;}
-    if(r.tab==='visit-followup'){window.switchTab&&window.switchTab('visit-followup');return;}
-    if(r.tab==='visit-consultation'){window.switchTab&&window.switchTab('visit-consultation');return;}
+    if(r.tab==='visit-followup'&&r.visitId&&r.sourceId) return window.openVisitManagementFollowUp?.(encodeURIComponent(`${r.visitId}::${r.sourceId}`));
+    if(r.tab==='visit-consultation'&&r.visitId&&r.sourceId) return window.openVisitManagementConsultation?.(encodeURIComponent(`${r.visitId}::${r.sourceId}`));
     if(r.tab&&window.switchTab)window.switchTab(r.tab);
   }
 

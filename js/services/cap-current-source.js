@@ -35,7 +35,7 @@
       if(area&&date&&(!asOf||date<=asOf)&&(!latest[area]||date>latest[area]))latest[area]=date;
       return{row,index,area,date};
     });
-    const byStep=new Map();
+    const byStep=new Map(), duplicates=new Map();
     for(const item of normalized){
       const {row,area,date}=item;
       if(asOf&&(!date||date>asOf))continue;
@@ -44,9 +44,11 @@
       const m=master[row.pq]||{},link=row.pqLink||m.pqLink||{};
       const identity=text(row.pqConceptId||m.pqConceptId||link.pqConceptId||row.pq);
       const step=text(row.step),key=`${area}|${identity}|${step?'step:'+step:'action:'+text(row.action).toLocaleLowerCase('tr-TR')}`;
+      // Diagnose duplicates before the selected source is reduced to one row per step.
+      if(step&&step!=='-'&&usable(row)) duplicates.set(key,(duplicates.get(key)||0)+1);
       byStep.set(key,item);
     }
-    return{rows:[...byStep.values()].sort((a,b)=>a.index-b.index).map(x=>x.row),dates:[...dates].sort(),
+    return{duplicateSteps:[...duplicates].filter(([,count])=>count>1).map(([key,count])=>({row:byStep.get(key).row,count})),rows:[...byStep.values()].sort((a,b)=>a.index-b.index).map(x=>x.row),dates:[...dates].sort(),
       sources:AREAS.map(area=>({area,date:latest[area]||'',files:[...(files[area]||[])]})).filter(s=>s.files.length||s.date),undated,asOf};
   }
   let cached=null;

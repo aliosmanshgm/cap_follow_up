@@ -2,7 +2,7 @@
 // Phase 8 v11: PQ -> CAP -> Validation -> Visit -> Assessment/EI consistency checks
 (function(){
   'use strict';
-  const MODULE_VERSION='system-integrity-v12-source-of-truth';
+  const MODULE_VERSION='system-integrity-v13-current-cap';
   const AREAS=['LEG','ORG','PEL','OPS','AIR','AIG','ANS','AGA'];
   const SEVERITIES={
     critical:{label:'Kritik',weight:4},
@@ -23,6 +23,7 @@
   const text=v=>String(v===undefined||v===null?'':v).trim();
   const esc=v=>typeof window.escapeHtml==='function'?window.escapeHtml(String(v??'')):String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const arr=v=>Array.isArray(v)?v:[];
+  const scopePqsOf=visit=>Object.values(obj(visit?.scope?.pqs)).filter(Boolean);
   const obj=v=>v&&typeof v==='object'?v:{};
   const uniq=v=>Array.from(new Set(v));
   const isOfficialVisit=v=>typeof window.isIcaoOfficialVisit==='function'?window.isIcaoOfficialVisit(v):String(v&&v.visitType||'')==='icao_official';
@@ -32,15 +33,47 @@
   const getAssessmentRows=()=>typeof window.getAssessmentTimelineWithSnapshots==='function'?window.getAssessmentTimelineWithSnapshots({includePassive:true}):[];
 
   function issueId(domain,code,record){return [domain,code,text(record)].join('::').replace(/[^A-Za-z0-9_:.\-]/g,'_');}
+  function capPqLinkDiagnostic(pq, master={}, row={}) {
+    const area=text(master.alan||row.area||window.CapCurrentSource?.areaOf(row)).toUpperCase();
+    const record=`${area||'?'} PQ ${pq}`;
+    const link=row.pqLink?.status ? row.pqLink : master.pqLink||{};
+    const status=text(link.status||row.pqLinkStatus||master.pqLinkStatus||'unmatched');
+    const action={route:'pq-linkage',label:'CAP ↔ PQ Bağlantıları',area,pq};
+    let issue=null;
+    if (status==='ambiguous') {
+      issue={code:'cap-ambiguous',severity:'high',problem:'CAP için birden fazla aktif ardıl PQ bulundu.',current:link.reason||'Belirsiz ardıl',recommendation:'PQ Concept ve ardıl sürüm bağlantılarını kontrol edin.'};
+    } else if (status==='linked' && (!link.sourcePqRef?.instanceId||!link.currentPqRef?.instanceId)) {
+      issue={code:'cap-ref-incomplete',severity:'high',problem:'CAP bağlantısının kaynak veya aktif PQ Instance bilgisi eksik.',current:`Concept: ${text(link.pqConceptId)||'-'}`,recommendation:'Kaynak ve aktif PQ kayıtlarını doğrulayıp bağlantı indeksini yeniden kurun.'};
+    } else if (status!=='linked') {
+      issue={code:'cap-unmatched',severity:'critical',problem:'CAP kaydının PQ veri tabanında kalıcı bağlantısı bulunamadı.',current:link.reason||'Eşleşme yok',recommendation:'PQ numarasını, denetim alanını ve sürüm bağlantısını kontrol edin.'};
+    }
+    return {status,record,link,issue:issue&&{...issue,id:issueId('cap',issue.code,record),area,pq,action}};
+  }
+
+  function officialVisitNeedsResults(visit) {
+    return !!visit&&!visit.isDeleted&&isOfficialVisit(visit)&&['completed','closed'].includes(text(visit.status).toLowerCase())&&
+      !Object.values(obj(visit.icaoValidation?.records)).some(row=>row&&!row.isDeleted);
+  }
+
+  function candidateMatchesScope(candidate, pq) {
+    return [['key','validationCandidateKey'],['pqConceptId','pqConceptId'],['pq','pq']].some(([a,b])=>{
+      const value=text(candidate[a]);
+      return !!value&&value===text(pq[b]);
+    });
+  }
+
+  window.capPqLinkDiagnostic=capPqLinkDiagnostic;
+  window.officialVisitNeedsResults=officialVisitNeedsResults;
+
   function buildSystemIntegrityModel(options={}){
-    const source=getSource(), raw=arr(source.rawData), master=obj(source.pqMasterData), visits=arr(source.visits).filter(v=>v&&!v.isDeleted), library=obj(getLibrary());
+    const source=getSource(), raw=arr(source.currentCapRows??source.rawData), master=obj(source.pqMasterData), visits=arr(source.visits).filter(v=>v&&!v.isDeleted), library=obj(getLibrary());
     const editions=obj(library.editions), activeByArea=obj(library.activeByArea), candidates=arr(getCandidates()), assessments=arr(getAssessmentRows());
     const officialRecords=Object.entries(obj(window.icaoOfficialEiRecords)).map(([id,r])=>({id,...obj(r)})).filter(r=>!r.isDeleted);
     const eventStore=obj(window.icaoAssessmentEvents), snapshotStore=obj(window.icaoEiSnapshots);
     const issues=[], checks=[];
     const seen=new Set();
-    function addIssue(domain,severity,code,record,problem,current,recommendation,action={}){
-      const id=issueId(domain,code,record); if(seen.has(id))return; seen.add(id);
+    function addIssue(domain,severity,code,record,problem,current,recommendation,action={}, identity=record){
+      const id=issueId(domain,code,identity); if(seen.has(id))return; seen.add(id);
       issues.push({id,domain,severity,code,record:text(record)||'-',problem:text(problem),current:text(current),recommendation:text(recommendation),action});
     }
     function addCheck(domain,code,label,ok,detail){checks.push({domain,code,label,ok:!!ok,detail:text(detail)});}
@@ -82,60 +115,74 @@
     });
 
     // CAP -> PQ linkage integrity
-    const uniquePqs=uniq(raw.map(r=>text(r&&r.pq)).filter(Boolean));
-    const rawByPq=new Map(); raw.forEach(r=>{const pq=text(r&&r.pq);if(pq&&!rawByPq.has(pq))rawByPq.set(pq,r);});
+    const rawByPq=new Map();
+    for (const row of raw) if (row?.pq) rawByPq.set(text(row.pq),row);
+    const uniquePqs=[...rawByPq.keys()];
+    const capLinkIssues=new Map();
     let linked=0,unmatched=0,ambiguous=0;
-    if(pqLoaded) uniquePqs.forEach(pq=>{
-      const m=obj(master[pq]), row=obj(rawByPq.get(pq)), link=obj(m.pqLink||row.pqLink);
-      const status=text(link.status||m.pqLinkStatus||row.pqLinkStatus||'unmatched');
-      const area=text(m.alan||row.area).toUpperCase();
-      if(status==='linked')linked++; else if(status==='ambiguous')ambiguous++; else unmatched++;
-      if(status==='unmatched'||!status){
-        addIssue('cap','critical','cap-unmatched',`${area||'?'} PQ ${pq}`,`CAP kaydının aktif PQ veri tabanında kalıcı karşılığı bulunamadı.`,link.reason||'Eşleşme yok','PQ alanını/numarasını ve sürüm lineage kaydını kontrol edin; ardından bağlantı indeksini yeniden kurun.',{route:'pq-linkage',label:'CAP ↔ PQ Bağlantıları'});
-      }else if(status==='ambiguous'){
-        addIssue('cap','high','cap-ambiguous',`${area||'?'} PQ ${pq}`,`CAP için birden fazla aktif ardıl PQ bulundu.`,link.reason||'Belirsiz ardıl','2020→2024 amendment ilişkisini manuel doğrulayın ve PQ Concept lineage kaydını netleştirin.',{route:'pq-linkage',label:'Belirsiz Bağlantıyı İncele'});
-      }else if(status==='linked'&&(!obj(link.sourcePqRef).instanceId||!obj(link.currentPqRef).instanceId)){
-        addIssue('cap','high','cap-ref-incomplete',`${area||'?'} PQ ${pq}`,'Kalıcı bağlantı “linked” görünüyor ancak kaynak/aktif PQ Instance referansı eksik.',`Concept: ${text(link.pqConceptId)||'-'}`,'Lineage indeksini yeniden kurun ve bağlantının kaynak/aktif Instance kimliklerini doğrulayın.',{route:'pq-linkage',label:'Bağlantıyı Yenile'});
+    if (pqLoaded) for (const [pq,row] of rawByPq) {
+      const result=capPqLinkDiagnostic(pq,obj(master[pq]),row);
+      const issue=result.issue;
+      if (result.status==='ambiguous') ambiguous++;
+      else if (!issue) linked++;
+      else if (result.status!=='linked') unmatched++;
+      if (issue) {
+        capLinkIssues.set(pq,issue);
+        addIssue('cap',issue.severity,issue.code,result.record,issue.problem,issue.current,issue.recommendation,issue.action);
       }
-    });
-    addCheck('cap','cap-linkage','CAP ↔ PQ kalıcı bağlantıları',pqLoaded&&(uniquePqs.length===0||(!unmatched&&!ambiguous)),pqLoaded?`${uniquePqs.length} CAP PQ · ${linked} bağlı · ${unmatched} eşleşmeyen · ${ambiguous} belirsiz`:'PQ veri tabanı yüklenmeden kalıcı bağlantılar doğrulanmadı.');
+    }
+    addCheck('cap','cap-linkage','Güncel CAP ↔ PQ bağlantıları',pqLoaded&&!capLinkIssues.size,
+      pqLoaded?`${uniquePqs.length} CAP PQ · ${linked} sağlıklı bağlantı · ${unmatched} eşleşmeyen · ${ambiguous} belirsiz · ${capLinkIssues.size-unmatched-ambiguous} eksik referans`:'PQ veri tabanı yüklenmeden bağlantılar doğrulanmadı.');
 
     // Validation readiness / assignment integrity
     const visitById=new Map(visits.map(v=>[String(v.id),v]));
+    let relatedReadinessIssue=false;
     candidates.forEach(c=>{
       const label=`${c.area||'?'} PQ ${c.pq||'?'}`;
       const link=obj(c.link);
       if(['ready','assigned'].includes(c.effectiveStatus)&&link.status!=='linked'){
-        addIssue('validation','high','ready-link',label,`Aday ${c.effectiveStatus==='assigned'?'ziyarete atanmış':'hazır'} ancak PQ kalıcı bağlantısı sağlıklı değil.`,link.status||'Bağlantı yok','Önce CAP ↔ PQ bağlantısını düzeltin; daha sonra validasyon hazırlık durumunu yeniden doğrulayın.',{route:'validation',label:'Validasyon Adayını Aç'});
+        const existingLinkIssue=capLinkIssues.get(text(c.pq));
+        if (existingLinkIssue) {
+          const related=existingLinkIssue.action.relatedIssueIds||[];
+          existingLinkIssue.action.relatedIssueIds=uniq([...related,issueId('validation','ready-link',label)]);
+          relatedReadinessIssue=true;
+        } else {
+          addIssue('validation','high','ready-link',label,`Aday ${c.effectiveStatus==='assigned'?'ziyarete atanmış':'hazır'} ancak PQ kalıcı bağlantısı sağlıklı değil.`,link.status||'Bağlantı yok','Önce CAP ↔ PQ bağlantısını düzeltin; daha sonra validasyon hazırlık durumunu yeniden doğrulayın.',{route:'validation',pq:c.pq,label:'Validasyon Adayını Aç'});
+        }
       }
       if(['ready','assigned'].includes(c.effectiveStatus)&&!c.evidenceComplete){
-        addIssue('validation','high','ready-evidence',label,'Validasyon adayı hazır/atanmış görünmesine rağmen tüm CAP adımlarında kanıt referansı yok.',`${c.evidenceCount||0}/${c.capSteps||0} kanıt referansı`,'Eksik CAP adımlarına kanıt referanslarını ekleyin ve kanıt paketini yeniden inceleyin.',{route:'validation',label:'Hazırlığı İncele'});
+        addIssue('validation','high','ready-evidence',label,'Validasyon adayı hazır/atanmış görünmesine rağmen tüm CAP adımlarında kanıt referansı yok.',`${c.evidenceCount||0}/${c.capSteps||0} kanıt referansı`,'Eksik CAP adımlarına kanıt referanslarını ekleyin ve kanıt paketini yeniden inceleyin.',{route:'validation',pq:c.pq,label:'Hazırlığı İncele'});
       }
       if(['ready','assigned'].includes(c.effectiveStatus)&&!['ready','not_required'].includes(c.internalReviewStatus)){
-        addIssue('validation','medium','ready-review',label,'Validasyon adayı hazır/atanmış ancak iç inceleme tamamlanmamış.',c.internalReviewStatus||'Bekliyor','İç uygunluk incelemesini tamamlayın veya gerekmediğini gerekçesiyle işaretleyin.',{route:'validation',label:'İç İncelemeyi Aç'});
+        addIssue('validation','medium','ready-review',label,'Validasyon adayı hazır/atanmış ancak iç inceleme tamamlanmamış.',c.internalReviewStatus||'Bekliyor','İç uygunluk incelemesini tamamlayın veya gerekmediğini gerekçesiyle işaretleyin.',{route:'validation',pq:c.pq,label:'İç İncelemeyi Aç'});
       }
       if(c.targetVisitId){
         const v=visitById.get(String(c.targetVisitId));
         if(!v){
-          addIssue('validation','critical','orphan-target',label,'Validasyon adayı artık mevcut olmayan bir hedef ziyarete bağlı.',c.targetVisitId,'Adayı geçerli bir ICAO ziyaretine yeniden atayın veya hedef atamasını kaldırın.',{route:'validation',label:'Hedef Ziyareti Düzelt'});
+          addIssue('validation','critical','orphan-target',label,'Validasyon adayı artık mevcut olmayan bir hedef ziyarete bağlı.',c.targetVisitId,'Adayı geçerli bir ICAO ziyaretine yeniden atayın veya hedef atamasını kaldırın.',{route:'validation',pq:c.pq,label:'Hedef Ziyareti Düzelt'});
         }else{
           if(!isOfficialVisit(v))addIssue('validation','high','target-not-official',label,'Validasyon adayı ICAO resmî ziyareti olmayan bir kayda atanmış.',v.visitName||v.id,'Hedef ziyareti ICAO Resmî Ziyareti olarak düzeltin veya adayı uygun ICAO ziyaretine taşıyın.',{route:'visit',visitId:v.id,label:'Ziyareti Aç'});
           const vAreas=arr(v.areas).map(x=>text(x).toUpperCase());
           if(c.area&&!vAreas.includes(c.area))addIssue('validation','high','target-area-mismatch',label,'Validasyon adayının denetim alanı hedef ziyaret kapsamına dahil değil.',`${v.visitName||v.id} · kapsam: ${vAreas.join(', ')||'-'}`,'Ziyaret kapsamına ilgili alanı ekleyin veya adayı başka ziyarete atayın.',{route:'visit',visitId:v.id,label:'Ziyareti Aç'});
-          const scopePqs=arr(obj(v.scope).pqs);
-          const inScope=scopePqs.some(p=>text(p.validationCandidateKey)===text(c.key)||text(p.pq)===text(c.pq)||text(p.pqConceptId)===text(c.pqConceptId));
-          if(!inScope)addIssue('validation','high','assignment-scope-missing',label,'Aday hedef ziyarete atanmış ancak ziyaret PQ scope snapshot’ında bulunmuyor.',v.visitName||v.id,'Adayı yeniden kaydedip ziyaret scope senkronizasyonunu çalıştırın.',{route:'visit',visitId:v.id,label:'Ziyaret Kapsamını Aç'});
+          const scopePqs=scopePqsOf(v);
+          const inScope=scopePqs.some(p=>candidateMatchesScope(c,p));
+          if(!inScope)addIssue('validation','high','assignment-scope-missing',label,'Aday hedef ziyarete atanmış ancak ziyaret PQ scope snapshot’ında bulunmuyor.',v.visitName||v.id,'Adayı yeniden kaydedip ziyaret scope senkronizasyonunu çalıştırın.',{route:'visit-scope',visitId:v.id,label:'Ziyaret Kapsamını Aç'});
         }
       }
     });
-    addCheck('validation','validation-readiness','Validasyon hazırlığı ilişkileri',!issues.some(i=>i.domain==='validation'&&['critical','high'].includes(i.severity)),`${candidates.length} otomatik validasyon adayı kontrol edildi.`);
+    addCheck('validation','validation-readiness','Validasyon hazırlığı ilişkileri',!relatedReadinessIssue&&!issues.some(i=>i.domain==='validation'&&['critical','high'].includes(i.severity)),`${candidates.length} otomatik validasyon adayı kontrol edildi.`);
 
     // Visit scope and lineage integrity
+    const resultVisitNames = new Map();
+    for (const visit of visits.filter(isOfficialVisit)) {
+      const name=visit.visitName||visit.id;
+      resultVisitNames.set(name,(resultVisitNames.get(name)||0)+1);
+    }
     visits.forEach(v=>{
-      const scopePqs=arr(obj(v.scope).pqs), assignmentMap=obj(v.validationCandidateAssignments);
+      const scopePqs=scopePqsOf(v), assignmentMap=obj(v.validationCandidateAssignments);
       if(scopePqs.length){
-        const missingConcept=scopePqs.filter(p=>!text(p.pqConceptId)).length;
-        const missingInstance=scopePqs.filter(p=>!obj(p.sourcePqRef).instanceId||!obj(p.currentPqRef).instanceId).length;
+        const missingConcept=scopePqs.filter(p=>!text(p.pqConceptId||p.catalogPqRef?.conceptId)).length;
+        const missingInstance=scopePqs.filter(p=>p.catalogPqRef ? !p.catalogPqRef.instanceId : !p.sourcePqRef?.instanceId||!p.currentPqRef?.instanceId).length;
         if(missingConcept||missingInstance)addIssue('visit','medium','scope-lineage',v.visitName||v.id,'Ziyaret scope snapshot’ındaki bazı PQ kayıtlarında sürümler arası lineage bilgisi eksik.',`${scopePqs.length} PQ · ${missingConcept} Concept eksik · ${missingInstance} Instance ref. eksik`,'Ziyaret kapsamını güncel aktif PQ bağlantılarıyla yeniden kaydedin. Geçmiş ziyaretlerde yalnızca gerekiyorsa düzeltme yapın.',{route:'visit',visitId:v.id,label:'Ziyareti Aç'});
         const concepts=scopePqs.map(p=>text(p.pqConceptId)).filter(Boolean), dup=concepts.filter((x,i)=>concepts.indexOf(x)!==i);
         if(dup.length)addIssue('visit','medium','scope-duplicate-concept',v.visitName||v.id,'Aynı PQ Concept ziyaret kapsamına birden fazla kez eklenmiş.',uniq(dup).join(', '),'Tarihsel/eski PQ numaralarının aynı concept altında yinelenip yinelenmediğini kontrol edin.',{route:'visit',visitId:v.id,label:'Kapsamı İncele'});
@@ -144,9 +191,11 @@
         const candidateExists=candidates.some(c=>text(c.key)===text(key));
         if(!candidateExists)addIssue('visit','medium','orphan-assignment',v.visitName||v.id,'Ziyaret üzerinde artık otomatik aday havuzunda bulunmayan validasyon ataması var.',`${obj(a).area||''} PQ ${obj(a).pq||''} · ${key}`,'CAP kapanış/ICAO kapanış durumunu doğrulayın; artık gerekli değilse atama kaydını temizleyin.',{route:'visit',visitId:v.id,label:'Ziyareti Aç'});
       });
-      if(isOfficialVisit(v)&&scopePqs.length&&['completed','closed'].includes(text(v.status).toLowerCase())){
-        const vals=Object.values(obj(obj(v.icaoValidation).records)).filter(r=>r&&!r.isDeleted);
-        if(!vals.length)addIssue('visit','high','official-completed-no-result',v.visitName||v.id,'Tamamlanmış ICAO resmî ziyaretinde scope PQ’ları var ancak validasyon sonucu kaydı yok.',`${scopePqs.length} scope PQ`,'ICAO Resmî Ziyareti ekranından PQ/CAP validasyon sonuçlarını kaydedin veya ziyaret durumunu düzeltin.',{route:'icao-visit',visitId:v.id,label:'ICAO Sonuçlarını Aç'});
+      if (officialVisitNeedsResults(v)) {
+        addIssue('visit','high','official-completed-no-result',v.visitName||v.id,
+          'Tamamlanmış ICAO ziyaretinde PQ sonucu kaydedilmemiş.',`${scopePqs.length} kapsam PQ’su`,
+          'Ziyaret kapsamını ve PQ sonuçlarını tamamlayın.',
+          {route:'icao-visit',visitId:v.id,label:'ICAO Sonuçlarını Aç',primaryTaskSourceId:`result::${v.id}`,legacyIssueId:resultVisitNames.get(v.visitName||v.id)===1 ? issueId('visit','official-completed-no-result',v.visitName||v.id) : ''},v.id);
       }
     });
     addCheck('visit','visit-lineage','Ziyaret scope / atama bütünlüğü',!issues.some(i=>i.domain==='visit'&&['critical','high'].includes(i.severity)),`${visits.length} ziyaret kaydı kontrol edildi.`);
@@ -214,7 +263,12 @@
     if(!document.getElementById('systemIntegrityCenter'))return null;
     if(typeof window.isIcaoPqLibraryLoaded==='function'&&!window.isIcaoPqLibraryLoaded()&&typeof window.loadIcaoPqLibrary==='function'&&!pqLoadRequested){
       pqLoadRequested=true;
-      Promise.resolve(window.loadIcaoPqLibrary(false)).catch(()=>null).finally(()=>{pqLoadRequested=false;setTimeout(()=>renderSystemIntegrityCenter(true),0);});
+      Promise.resolve(window.loadIcaoPqLibrary(false)).catch(()=>null).finally(()=>{
+        pqLoadRequested=false;
+        if(document.getElementById('tab-quality')?.classList.contains('active')&&document.getElementById('systemIntegrityCenter')?.hidden===false){
+          renderSystemIntegrityCenter(true);
+        }
+      });
     }
     const model=buildSystemIntegrityModel(); lastModel=model; window.currentSystemIntegrityModel=model; fillDomainSelect(model);
     const rows=visibleIssues(model);
@@ -228,16 +282,35 @@
   }
   function setSystemIntegrityDomain(domain){const e=document.getElementById('integrityDomainFilter');if(e)e.value=domain||'all';renderSystemIntegrityCenter();}
   function clearSystemIntegrityFilters(){['integritySeverityFilter','integrityDomainFilter'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='all';});const q=document.getElementById('integritySearchInput');if(q)q.value='';renderSystemIntegrityCenter();}
-  function navigateSystemIntegrityIssue(id){
-    const m=lastModel||buildSystemIntegrityModel(), issue=m.issues.find(x=>x.id===id); if(!issue||!issue.action)return;
-    const a=issue.action;
-    if(a.route==='pq-versions'){window.switchTab?window.switchTab('pq-library'):null;setTimeout(()=>window.setPqDbView&&window.setPqDbView('versions'),40);return;}
-    if(a.route==='pq-linkage'){window.switchTab?window.switchTab('pq-library'):null;setTimeout(()=>window.setPqDbView&&window.setPqDbView('linkage'),40);return;}
-    if(a.route==='validation'){window.switchTab&&window.switchTab('validation-readiness');return;}
-    if(a.route==='visit'){window.switchTab&&window.switchTab('visits');setTimeout(()=>{if(a.visitId&&typeof window.viewVisitDetail==='function')window.viewVisitDetail(a.visitId);},60);return;}
-    if(a.route==='icao-visit'){if(a.visitId&&typeof window.openIcaoOfficialVisitValidation==='function')window.openIcaoOfficialVisitValidation(a.visitId);else window.switchTab&&window.switchTab('icao-visit-validation');return;}
-    if(a.route==='official-ei'){if(typeof window.openIcaoOfficialEiManager==='function')window.openIcaoOfficialEiManager();return;}
+  function openIntegritySource(action) {
+    if (!action?.route) return;
+    if (action.route==='pq-linkage') return window.openPqCapLinkage?.(action.pq);
+    if (action.route==='pq-versions' && window.switchTab?.('pq-library')) return window.setPqDbView?.('versions');
+    if (action.route==='validation' && window.switchTab?.('validation-readiness')) {
+      if (action.pq) {
+        const search=document.getElementById('validationReadySearch');
+        if (search) search.value=action.pq;
+        window.renderValidationReadiness?.();
+      }
+      return;
+    }
+    if (action.route==='visit') return window.openVisitManagementVisit?.(action.visitId);
+    if (action.route==='visit-scope') return window.openVisitScopeForVisit?.(action.visitId);
+    if (action.route==='icao-visit') return action.visitId ? window.openIcaoOfficialVisitValidation?.(action.visitId) : window.switchTab?.('icao-visit-validation');
+    if (action.route==='official-ei') return window.openIcaoOfficialEiManager?.();
   }
+  function navigateSystemIntegrityIssue(id){
+    const model=lastModel||buildSystemIntegrityModel();
+    return openIntegritySource(model.issues.find(x=>x.id===id)?.action);
+  }
+  window.openIntegritySource=openIntegritySource;
+  window.getVisibleIntegrityReport=function(){
+    const model=buildSystemIntegrityModel({silent:true});
+    return {rows:visibleIssues(model).map(i=>({
+      'Seviye':SEVERITIES[i.severity].label,'Modül':DOMAINS[i.domain].label,'Kayıt':i.record,
+      'Sorun':i.problem,'Mevcut durum':i.current,'Öneri':i.recommendation
+    })),total:model.issues.length};
+  };
   function downloadSystemIntegrityReport(){
     const model=buildSystemIntegrityModel({silent:true});
     const payload={...model,issues:model.issues.map(i=>({...i,action:i.action||{}}))};

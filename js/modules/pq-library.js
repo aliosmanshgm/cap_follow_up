@@ -125,8 +125,8 @@
         const tab=document.getElementById('tab-pq-library');
         if(tab&&tab.classList.contains('active'))renderIcaoPqLibraryModule();
         if(typeof window.renderManagementFlow==='function')window.renderManagementFlow();
-        if(typeof window.renderSystemIntegrityCenter==='function'&&document.getElementById('tab-quality')?.classList.contains('active'))setTimeout(()=>{
-            if(document.getElementById('tab-quality')?.classList.contains('active'))window.renderSystemIntegrityCenter(true);
+        if(typeof window.renderSystemIntegrityCenter==='function'&&document.getElementById('tab-quality')?.classList.contains('active')&&document.getElementById('systemIntegrityCenter')?.hidden===false)setTimeout(()=>{
+            if(document.getElementById('tab-quality')?.classList.contains('active')&&document.getElementById('systemIntegrityCenter')?.hidden===false)window.renderSystemIntegrityCenter(true);
         },0);
         return icaoPqLibrary;
     }
@@ -495,13 +495,38 @@
     window.setPqDbActiveAreaRecord=setPqDbActiveAreaRecord;
 
     function pqDbUniqueCapPqs(){
-        const map=new Map();for(const r of rawData||[]){if(!r||!r.pq)continue;const m=(pqMasterData||{})[r.pq]||{},area=normalizeAreaKey(m.alan||r.area||'')||'-';const key=`${area}|${r.pq}`;if(!map.has(key))map.set(key,{pq:r.pq,area,link:r.pqLink||m.pqLink||null,master:m});}return [...map.values()].sort((a,b)=>String(a.area).localeCompare(String(b.area))||String(a.pq).localeCompare(String(b.pq),undefined,{numeric:true}));
+        const map=new Map();
+        for(const row of window.CapCurrentSource?.current().rows??rawData??[]){
+            if(!row?.pq)continue;
+            const master=pqMasterData[row.pq]||{},area=normalizeAreaKey(master.alan||row.area||'')||'-';
+            const diagnostic=window.capPqLinkDiagnostic?.(row.pq,master,row);
+            map.set(String(row.pq),{pq:row.pq,area,link:diagnostic?.link||row.pqLink||master.pqLink||{},diagnostic});
+        }
+        return [...map.values()].sort((a,b)=>sortAreas(a.area,b.area)||sortPQs(a.pq,b.pq));
     }
+    window.openPqCapLinkage=function(pq=''){
+        if(!switchTab('pq-library')) return false;
+        const field=document.getElementById('pqDbCapLinkageSearch');
+        if(field)field.value=pq;
+        setPqDbView('linkage');
+        return true;
+    };
     function renderPqDbLinkage(){
-        const body=document.getElementById('pqDbLinkageBody');if(!body)return;const rows=pqDbUniqueCapPqs(),summary=window.PQLinkage?window.PQLinkage.linkageSummary(rawData||[]):{pqCount:rows.length,linked:0,unmatched:rows.length,ambiguous:0,renumbered:0};
-        const set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=String(v||0);};set('pqDbLinkPqCount',summary.pqCount);set('pqDbLinkLinked',summary.linked);set('pqDbLinkRenumbered',summary.renumbered);set('pqDbLinkUnmatched',summary.unmatched);set('pqDbLinkAmbiguous',summary.ambiguous);
+        const body=document.getElementById('pqDbLinkageBody');if(!body)return;
+        const search=normalizePQ(document.getElementById('pqDbCapLinkageSearch')?.value||'');
+        const all=pqDbUniqueCapPqs(),rows=all.filter(row=>!search||row.pq.includes(search));
+        const summary={pqCount:all.length,linked:0,unmatched:0,ambiguous:0,incomplete:0,renumbered:0};
+        for(const row of all){
+            const status=row.diagnostic?.status||row.link.status;
+            if(status==='ambiguous')summary.ambiguous++;
+            else if(row.diagnostic?.issue?.code==='cap-ref-incomplete')summary.incomplete++;
+            else if(status==='linked')summary.linked++;
+            else summary.unmatched++;
+            if(row.link.renumbered)summary.renumbered++;
+        }
+        const set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=String(v||0);};set('pqDbLinkPqCount',summary.pqCount);set('pqDbLinkLinked',summary.linked);set('pqDbLinkIncomplete',summary.incomplete);set('pqDbLinkRenumbered',summary.renumbered);set('pqDbLinkUnmatched',summary.unmatched);set('pqDbLinkAmbiguous',summary.ambiguous);
         const meta=document.getElementById('pqDbLinkageMeta');if(meta){const lm=icaoPqLibrary.linkageMeta||{};meta.textContent=lm.generatedAt?`PQ lineage şeması v${lm.schemaVersion||1} · ${lm.conceptCount||Object.keys(icaoPqLibrary.concepts||{}).length} concept · ${lm.instanceCount||0} instance · Son üretim: ${new Date(lm.generatedAt).toLocaleString('tr-TR')}`:'PQ lineage indeksi henüz oluşturulmadı.';}
-        body.innerHTML=rows.length?rows.map(x=>{const l=x.link||{},src=l.sourcePqRef||{},cur=l.currentPqRef||{},status=l.status||'unmatched',cls=status==='linked'?'ok':status==='ambiguous'?'warn':'danger';return `<tr><td><b>${escapeHtml(x.area)}</b></td><td><b>PQ ${escapeHtml(x.pq)}</b></td><td><span class="pqdb-link-status ${cls}">${escapeHtml(status)}</span></td><td>${src.pq?`${escapeHtml(src.year||'?')} / ${escapeHtml(src.revision||'0')} · PQ ${escapeHtml(src.pq)}`:'-'}</td><td>${cur.pq?`${escapeHtml(cur.year||'?')} / ${escapeHtml(cur.revision||'0')} · PQ ${escapeHtml(cur.pq)}${l.renumbered?' <b class="pqdb-renumbered">NUMARA DEĞİŞTİ</b>':''}`:'-'}</td><td class="pqdb-mono">${escapeHtml(l.pqConceptId||'-')}</td><td>${escapeHtml(l.reason||l.relation||'-')}</td></tr>`;}).join(''):'<tr><td colspan="7">CAP/PQ verisi yok veya henüz bağlantı kurulmadı.</td></tr>';
+        body.innerHTML=rows.length?rows.map(x=>{const l=x.link||{},src=l.sourcePqRef||{},cur=l.currentPqRef||{},issue=x.diagnostic?.issue,status=issue?.code==='cap-ref-incomplete'?'Referans eksik':x.diagnostic?.status||l.status||'unmatched',cls=issue?.code==='cap-ref-incomplete'?'warn':status==='linked'?'ok':status==='ambiguous'?'warn':'danger';return `<tr><td><b>${escapeHtml(x.area)}</b></td><td><b>PQ ${escapeHtml(x.pq)}</b></td><td><span class="pqdb-link-status ${cls}">${escapeHtml(status)}</span></td><td>${src.pq?`${escapeHtml(src.year||'?')} / ${escapeHtml(src.revision||'0')} · PQ ${escapeHtml(src.pq)}`:'-'}</td><td>${cur.pq?`${escapeHtml(cur.year||'?')} / ${escapeHtml(cur.revision||'0')} · PQ ${escapeHtml(cur.pq)}${l.renumbered?' <b class="pqdb-renumbered">NUMARA DEĞİŞTİ</b>':''}`:'-'}</td><td class="pqdb-mono">${escapeHtml(l.pqConceptId||'-')}</td><td>${escapeHtml(l.reason||l.relation||'-')}</td></tr>`;}).join(''):'<tr><td colspan="7">Seçilen PQ için güncel CAP kaydı bulunamadı.</td></tr>';
     }
     window.renderPqDbLinkage=renderPqDbLinkage;
     async function rebuildPqLinkageIndex(){

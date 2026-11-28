@@ -451,6 +451,18 @@ const I18N = {
         window.refreshVisitHubSummary?.();
     }
 
+    function isIntegrityView() {
+        return document.getElementById('systemIntegrityCenter')?.hidden === false;
+    }
+    function setQualityView(mode) {
+        const integrity = mode==='integrity';
+        document.getElementById('systemIntegrityCenter').hidden=!integrity;
+        document.getElementById('dataQualityFieldsPanel').hidden=integrity;
+        setConsolidatedMode({qualityFieldsMode:!integrity,qualityIntegrityMode:integrity});
+        if(integrity) window.renderSystemIntegrityCenter?.(true);
+        else updateDataQualityCenter(getFilteredData());
+    }
+
     function switchTab(tabId) {
         const requestedTab = tabId;
         tabId = consolidatedTabRoutes[tabId] || tabId;
@@ -481,6 +493,7 @@ const I18N = {
                 }
                 renderCapDeadlines();
             }
+            if(tabId === 'list' && document.getElementById('capSourceContextNotice')?.hidden === false) render();
             if(tabId === 'empty-caps') renderEmptyCapsList();
             if(tabId === 'actions' && typeof window.renderActionCenter==='function') window.renderActionCenter();
             if(tabId === 'notifications' && typeof window.renderNotificationCenter==='function') window.renderNotificationCenter();
@@ -492,7 +505,7 @@ const I18N = {
             }
             if(tabId === 'validation-readiness' && typeof renderValidationReadiness==='function') renderValidationReadiness();
             if(tabId === 'smart') updateSmartManagementPanel(getFilteredData(), window.currentAnalyticsModel || null);
-            if(tabId === 'quality') { updateDataQualityCenter(getFilteredData()); if(typeof window.renderSystemIntegrityCenter==='function') setTimeout(()=>window.renderSystemIntegrityCenter(true),0); }
+            if(tabId === 'quality') setQualityView(isIntegrityView()?'integrity':'fields');
             if(tabId !== 'pq-library' && typeof window.cancelIcaoPqLibraryAutoFocus==='function') window.cancelIcaoPqLibraryAutoFocus();
             if(tabId === 'pq-library') {
                 if(window.__skipNextPqLibraryTabRender) window.__skipNextPqLibraryTabRender=false;
@@ -556,7 +569,7 @@ const I18N = {
     // ================================================================
     // STABILIZASYON PAKETI 1
     // ================================================================
-    const APP_RELEASE = Object.freeze({version:'1.0.0-rc1.4.27',label:'v1.0 RC1.4.27',buildDate:'2026-11-27',baseline:'RC1.4.26 + traceable saved visit scope reports',cacheTag:'20261127-v1.0-rc1.4.27'});
+    const APP_RELEASE = Object.freeze({version:'1.0.0-rc1.4.28',label:'v1.0 RC1.4.28',buildDate:'2026-11-28',baseline:'RC1.4.27 + unified quality and integrity diagnostics',cacheTag:'20261128-v1.0-rc1.4.28'});
     const STABILIZATION_VERSION = APP_RELEASE.label;
     window.USOAP_APP_RELEASE = APP_RELEASE;
     const stabilizationState = {
@@ -749,7 +762,7 @@ const I18N = {
         add('word', 'Word okuma motoru', (typeof JSZip !== 'undefined') ? 'ok' : 'error', (typeof JSZip !== 'undefined') ? 'JSZip hazır.' : 'Word ayrıştırma kütüphanesi yüklenemedi.');
         add('charts', 'Grafik motoru', (typeof Chart !== 'undefined') ? 'ok' : 'warn', (typeof Chart !== 'undefined') ? 'Chart.js hazır.' : 'Grafik kütüphanesi yüklenemedi.');
         const assetVersionIssues = getLocalAssetVersionIssues();
-        add('release-build', 'Release / cache bütünlüğü', assetVersionIssues.length ? 'error' : 'ok', assetVersionIssues.length ? `RC1.4.27 cache etiketiyle eşleşmeyen ${assetVersionIssues.length} yerel asset: ${assetVersionIssues.slice(0,6).join(', ')}` : `${APP_RELEASE.label} · build ${APP_RELEASE.buildDate} · bütün yerel assetler ${APP_RELEASE.cacheTag}.`);
+        add('release-build', 'Release / cache bütünlüğü', assetVersionIssues.length ? 'error' : 'ok', assetVersionIssues.length ? `RC1.4.28 cache etiketiyle eşleşmeyen ${assetVersionIssues.length} yerel asset: ${assetVersionIssues.slice(0,6).join(', ')}` : `${APP_RELEASE.label} · build ${APP_RELEASE.buildDate} · bütün yerel assetler ${APP_RELEASE.cacheTag}.`);
         let storageOk=true; try{localStorage.setItem('__usoap_rc_probe','1');localStorage.removeItem('__usoap_rc_probe');}catch(_){storageOk=false;}
         add('browser-storage', 'Tarayıcı yerel depolama', storageOk ? 'ok' : 'warn', storageOk ? 'localStorage kullanılabilir.' : 'localStorage kapalı; çevrimdışı cache ve bazı tercihler kalıcı olmayabilir.');
         const originalDocMode=String(window.PQ_ORIGINAL_DOCUMENT_STORAGE_MODE||'external').toLowerCase();
@@ -2728,7 +2741,9 @@ const I18N = {
 
     const DATA_QUALITY_CATEGORIES = Object.freeze({
         missing_cap: { label: 'CAP Kaydı Yok / Boş', severity: 'critical', description: 'PQ için kullanılabilir CAP adımı bulunmuyor.' },
-        missing_master: { label: 'PQ Master / PQ DB Eşleşmesi Yok', severity: 'critical', description: 'CAP kaydının PQ Word / PQ Veri Tabanı karşılığı bulunmuyor.' },
+        missing_master: { label: 'CAP–PQ Eşleşmesi Yok', severity: 'critical', description: 'CAP kaydının PQ veri tabanında kalıcı bağlantısı bulunmuyor.' },
+        ambiguous_master: { label: 'CAP–PQ Bağlantısı Belirsiz', severity: 'high', description: 'CAP için birden fazla aktif ardıl PQ bulundu.' },
+        incomplete_master: { label: 'CAP–PQ Referansı Eksik', severity: 'high', description: 'CAP bağlantısının kaynak veya aktif PQ Instance bilgisi eksik.' },
         missing_action: { label: 'CAP Eylem Metni Eksik', severity: 'critical', description: 'Adım var ancak eylem metni boş veya yer tutucu.' },
         missing_date: { label: 'Hedef Tarih Eksik', severity: 'high', description: 'Açık CAP adımında hedef tarih bulunmuyor.' },
         invalid_date: { label: 'Hedef Tarih Geçersiz', severity: 'high', description: 'Tarih alanı dolu fakat geçerli tarihe dönüştürülemiyor.' },
@@ -2837,8 +2852,15 @@ const I18N = {
         const seen = new Set();
         const today = todayMidnight();
         const allActionTextMap = new Map();
+        const duplicateSteps = new Map();
+        for (const duplicate of window.CapCurrentSource?.current().duplicateSteps || []) {
+            const pq = duplicate.row.pq;
+            if (!duplicateSteps.has(pq)) duplicateSteps.set(pq,[]);
+            duplicateSteps.get(pq).push(duplicate);
+        }
+        const linkCategories = {'cap-unmatched':'missing_master','cap-ambiguous':'ambiguous_master','cap-ref-incomplete':'incomplete_master'};
 
-        function addIssue(category, pq, step, field, currentValue, problem, recommendation, row = null, master = null, overrideSeverity = '') {
+        function addIssue(category, pq, step, field, currentValue, problem, recommendation, row = null, master = null, overrideSeverity = '', linkedIssue = null) {
             const definition = DATA_QUALITY_CATEGORIES[category];
             if (!definition) return;
             const severity = overrideSeverity || definition.severity;
@@ -2860,7 +2882,8 @@ const I18N = {
                 problem: problem || definition.description,
                 recommendation: recommendation || '',
                 row,
-                master: masterData
+                master: masterData,
+                linkedIssue
             });
         }
 
@@ -2868,12 +2891,6 @@ const I18N = {
             const hasMaster = Object.prototype.hasOwnProperty.call(pqMasterData, pq);
             const master = pqMasterData[pq] || {};
             const rows = groups[pq] || [];
-            const pqLibraryLoaded = typeof window.isIcaoPqLibraryLoaded === 'function' ? window.isIcaoPqLibraryLoaded() : false;
-            let hasPqDbMatch = master.pqAuthoritySource === 'pq_word_library';
-            if (!hasPqDbMatch && pqLibraryLoaded && typeof window.findPqLibraryReference === 'function') {
-                try { hasPqDbMatch = !!window.findPqLibraryReference(pq, master.alan || ''); } catch (_) {}
-            }
-
             if (!/^\d{1,2}\.\d{3}$/.test(String(pq || ''))) {
                 addIssue(
                     'invalid_pq', pq, '', 'PQ', pq,
@@ -2883,13 +2900,10 @@ const I18N = {
                 );
             }
 
-            if (rows.length && pqLibraryLoaded && !hasPqDbMatch) {
-                addIssue(
-                    'missing_master', pq, '', 'PQ Word / PQ DB', 'Eşleşme yok',
-                    'CAP Word kaydı için aktif PQ Word / PQ Veri Tabanı eşleşmesi bulunamadı.',
-                    'PQ numarasını, aktif sürümü ve CAP↔PQ lineage eşleşmesini kontrol edin.',
-                    rows[0] || null, master
-                );
+            if (rows.length && window.isIcaoPqLibraryLoaded?.()) {
+                const link = window.capPqLinkDiagnostic?.(pq,master,rows.at(-1))?.issue;
+                if (link) addIssue(linkCategories[link.code],pq,'','CAP–PQ bağlantısı',link.current,
+                    link.problem,link.recommendation,rows.at(-1),master,link.severity,link);
             }
 
             if (hasMaster) {
@@ -2924,6 +2938,13 @@ const I18N = {
             // ICAO tarafından resmî kapatılan PQ'lar için CAP yokluğu sorun sayılmaz.
             if (isPqEffectivelyOfficiallyClosed(pq,master)) return;
 
+            for (const {row,count} of duplicateSteps.get(pq)||[]) {
+                const step = dqNormalize(row.step);
+                addIssue('duplicate_step',pq,step,'Adım Numarası',`${step} (${count} kayıt)`,
+                    'Güncel CAP kaynağında aynı adım numarası birden fazla kullanılmış.',
+                    'Güncel kaynak dosyalarında bu CAP adımını kontrol edin.',row,master);
+            }
+
             const usableRows = rows.filter(isUsableCapStep);
             if (!usableRows.length) {
                 addIssue(
@@ -2935,7 +2956,6 @@ const I18N = {
                 return;
             }
 
-            const stepMap = new Map();
             const actionMap = new Map();
 
             usableRows.forEach(row => {
@@ -2943,9 +2963,6 @@ const I18N = {
                 const action = dqNormalize(row.action);
                 const actionKey = dqNormalizeKey(action);
                 const classification = getCommonActionClassification(row);
-
-                if (!stepMap.has(step)) stepMap.set(step, []);
-                stepMap.get(step).push(row);
 
                 if (actionKey.length >= 25) {
                     if (!actionMap.has(actionKey)) actionMap.set(actionKey, []);
@@ -3027,17 +3044,6 @@ const I18N = {
                         'Kaynak Word dosyası bilgisi eksik.',
                         'Kaydı güncel Word raporundan yeniden içe aktarın.',
                         row, master
-                    );
-                }
-            });
-
-            stepMap.forEach((rowsForStep, step) => {
-                if (step && rowsForStep.length > 1) {
-                    addIssue(
-                        'duplicate_step', pq, step, 'Adım Numarası', `${step} (${rowsForStep.length} kayıt)`,
-                        'Aynı PQ içinde adım numarası birden fazla kullanılmış.',
-                        'Adım numaralarını ve tekrar eden kayıtları kontrol edin.',
-                        rowsForStep[0], master
                     );
                 }
             });
@@ -3188,7 +3194,9 @@ const I18N = {
         renderDataQualityCenter();
     };
 
-    window.openDataQualityIssue = function(pq) {
+    window.openDataQualityIssue = function(pq,category) {
+        const linked=window.currentDataQualityModel?.issues.find(i=>i.pq===pq&&i.category===category)?.linkedIssue;
+        if(linked) return window.openIntegritySource?.(linked.action);
         if (getCurrentCapRows().some(row => row.pq === pq)) {
             openSmartPQ(pq);
             return;
@@ -3351,12 +3359,12 @@ const I18N = {
                 {key:'problem'},
                 {key:'currentValue',attrs:'class="dq-field-value"'},
                 {key:'recommendation'}
-            ], {colspan:8,emptyClass:'dq-empty',emptyText:'Seçili yerel filtrelerde kalite sorunu bulunmadı.',rowAttrs:issue=>`onclick="openDataQualityIssue(decodeURIComponent('${encodeURIComponent(String(issue.pq||''))}'))"`});
+            ], {colspan:8,emptyClass:'dq-empty',emptyText:'Seçili yerel filtrelerde kalite sorunu bulunmadı.',rowAttrs:issue=>`onclick="openDataQualityIssue(decodeURIComponent('${encodeURIComponent(String(issue.pq||''))}'),'${issue.category}')"`});
         }
 
         const note = document.getElementById('dqTableNote');
         if (note) {
-            note.textContent = `${visibleIssues.length} sorun gösteriliyor. Bir satıra tıklayarak ilgili PQ ayrıntısına gidebilirsiniz.`;
+            note.textContent = `${visibleIssues.length} sorun gösteriliyor. Bir satırdan ilgili CAP kaydını veya PQ bağlantısını açabilirsiniz.`;
         }
 
         return model;
@@ -3471,14 +3479,21 @@ const I18N = {
     function smartProgressHtml(value) { const pct = Math.max(0, Math.min(100, Number(value || 0))); return `<div class="smart-progress"><span style="width:${pct}%"></span></div>`; }
 
     window.openSmartPQ = function(pq) {
-        switchTab('list');
+        if (!switchTab('list')) return;
         const safeId = String(pq || '').replace(/\./g,'-');
-        setTimeout(() => {
-            const detail = document.getElementById('detail-' + safeId);
-            const head = document.getElementById('head-' + safeId);
-            if (detail && !detail.classList.contains('active')) togglePQ(safeId);
-            if (head && head.scrollIntoView) head.scrollIntoView({behavior:'smooth', block:'center'});
-        }, 50);
+        let detail = document.getElementById('detail-'+safeId);
+        if (!detail) {
+            const rows = getCurrentCapRows().filter(row=>row.pq===pq);
+            if (!rows.length) return showAppRuntimeToast('Güncel CAP portföyünde bu PQ bulunamadı.', 'warn');
+            if (!document.getElementById('capSourceContextNotice')) return;
+            const notice=document.getElementById('capSourceContextNotice');
+            notice.hidden=false;
+            notice.dataset.pq=pq;
+            renderTable(rows,groupRowsByPQ(rows));
+            detail=document.getElementById('detail-'+safeId);
+        }
+        if (detail && !detail.classList.contains('active')) togglePQ(safeId);
+        document.getElementById('head-'+safeId)?.scrollIntoView({behavior:'smooth',block:'center'});
     };
 
     function renderSmartCriticalList(model) {
@@ -3837,7 +3852,7 @@ const I18N = {
             if(typeof window.refreshVisitHubSummary==='function') window.refreshVisitHubSummary();
             if(typeof window.renderManagementFlow==='function') window.renderManagementFlow();
             if(typeof window.refreshCapHubSummary==='function') window.refreshCapHubSummary();
-            if(typeof window.renderSystemIntegrityCenter==='function'&&document.getElementById('tab-quality')?.classList.contains('active')) window.renderSystemIntegrityCenter(true);
+            if(document.getElementById('tab-quality')?.classList.contains('active')&&isIntegrityView()) window.renderSystemIntegrityCenter?.(true);
             if(typeof window.renderActionCenterDashboardSummary==='function') window.renderActionCenterDashboardSummary();
             if(document.getElementById('tab-dashboard')?.classList.contains('active')) render();
             if(typeof window.renderActionCenter==='function'&&document.getElementById('tab-actions')?.classList.contains('active')) window.renderActionCenter();
@@ -7087,7 +7102,14 @@ const I18N = {
         if(document.getElementById('tab-empty-caps')?.classList.contains('active')) renderEmptyCapsList();
         if(document.getElementById('tab-icao-visit-validation')?.classList.contains('active') &&
            document.getElementById('icaoStateResultsPanel')?.hidden === false) renderIcaoClosedList();
-        renderTable(filteredData, groups); updateCharts(filteredData, analytics); updateEIProjections(filteredData); renderIcaoOfficialChart(); updateSmartManagementPanel(filteredData, analytics); updateDataQualityCenter(filteredData); if(typeof window.renderSystemIntegrityCenter==='function'&&document.getElementById('tab-quality')?.classList.contains('active'))window.renderSystemIntegrityCenter(); renderKanban(filteredData, analytics);
+        const capNotice=document.getElementById('capSourceContextNotice');
+        if(capNotice)capNotice.hidden=true;
+        renderTable(filteredData, groups); updateCharts(filteredData, analytics); updateEIProjections(filteredData); renderIcaoOfficialChart(); updateSmartManagementPanel(filteredData, analytics);
+        if(document.getElementById('tab-quality')?.classList.contains('active')){
+            if(isIntegrityView()) window.renderSystemIntegrityCenter?.();
+            else updateDataQualityCenter(filteredData);
+        }
+        renderKanban(filteredData, analytics);
         if(typeof renderValidationReadinessDashboardSummary==='function') renderValidationReadinessDashboardSummary();
         if(typeof window.renderActionCenterDashboardSummary==='function') window.renderActionCenterDashboardSummary();
         if(document.getElementById('tab-actions') && document.getElementById('tab-actions').classList.contains('active') && typeof window.renderActionCenter==='function') window.renderActionCenter();
@@ -8578,8 +8600,8 @@ const I18N = {
         const visit=getLatestDashboardIcaoVisitSummary();
         const result={release:APP_RELEASE.label,verificationTypeSample:null,officialVisit:visit?{name:visit.visit.visitName||visit.visit.icaoVisitType,scope:visit.scopeCount,satisfactory:visit.satisfactory,notSatisfactory:visit.notSatisfactory,followUp:visit.followUp,notEvaluated:visit.notEvaluated,draftEi:visit.impact?visit.impact.newPct:null,newSat:visit.impact?visit.impact.newSat:null,total:visit.impact?visit.impact.total:null}:null,pendingNoticeUsesVisit:!!visit};
         try{const first=Object.keys(pqMasterData||{})[0];if(first)result.verificationTypeSample={pq:first,type:getCommonVerificationType(first)};}catch(_){}
-        result.passed=APP_RELEASE.label.includes('RC1.4.27')&&(!visit||visit.scopeCount>=visit.satisfactory);
-        console.log('RC1.4.27 dashboard öz denetimi:',result);return result;
+        result.passed=APP_RELEASE.label.includes('RC1.4.28')&&(!visit||visit.scopeCount>=visit.satisfactory);
+        console.log('RC1.4.28 dashboard öz denetimi:',result);return result;
     };
 
     window.runSimulator = function() {
@@ -10617,8 +10639,11 @@ ${formatOfficialEiDelta(delta)}`,fontSize:8});
         } else if (activeTab === 'tab-visit-audit') {
             ctx.title = 'Ziyaret Değişiklik Geçmişi ve Denetim İzi'; ctx.fileName = 'Ziyaret_Degisiklik_Gecmisi.xlsx'; ctx.mode = 'visit_audit'; ctx.rows = [];
         } else if (activeTab === 'tab-list') {
-            ctx.title = 'Detaylı CAP Listesi Raporu'; ctx.fileName = 'Detayli_CAP_Listesi_Raporu.xlsx'; ctx.mode = 'list'; ctx.rows = getFilteredData();
+            ctx.title = 'Detaylı CAP Listesi Raporu'; ctx.fileName = 'Detayli_CAP_Listesi_Raporu.xlsx'; ctx.mode = 'list';
+            const focus = document.getElementById('capSourceContextNotice');
+            ctx.rows = focus?.hidden === false ? getCurrentCapRows().filter(row=>row.pq===focus.dataset.pq) : getFilteredData();
         } else if (activeTab === 'tab-quality') {
+            if (isIntegrityView()) return {...ctx,title:'Süreç Bütünlüğü Raporu',mode:'quality_integrity'};
             ctx.title = 'Veri Kalitesi Merkezi Raporu'; ctx.fileName = 'Veri_Kalitesi_Merkezi.xlsx'; ctx.mode = 'quality'; ctx.rows = getFilteredData();
         } else if (activeTab === 'tab-empty-caps') {
             ctx.title = 'CAP Eksiklikleri Raporu'; ctx.fileName = 'CAP_Eksiklikleri_Detayli.xlsx'; ctx.mode = 'empty'; ctx.rows = getVisibleCapDeficiencyIssues(getFilteredData());
@@ -10662,6 +10687,23 @@ ${formatOfficialEiDelta(delta)}`,fontSize:8});
     }
     window.updateActiveScreenExportButtons=updateActiveScreenExportButtons;
 
+
+    function exportVisibleIntegrity(format) {
+        const data=window.getVisibleIntegrityReport?.();
+        if(!data) return;
+        if(format==='xlsx'){
+            const wb=createReportWorkbook({title:'Süreç Bütünlüğü Raporu'});
+            addJsonSheet(wb,'Bütünlük',[{'Toplam sorun':data.total,'Filtreli sorun':data.rows.length}]);
+            addJsonSheet(wb,'Sorunlar',data.rows);
+            downloadReportWorkbook(wb,'Surec_Butunlugu.xlsx');
+            return;
+        }
+        const columns=['Seviye','Modül','Kayıt','Sorun','Mevcut durum','Öneri'].map(key=>({key,title:key}));
+        const content=[{text:'Süreç Bütünlüğü Raporu',style:'header'},
+            {text:`${data.rows.length} gösterilen sorun · ${data.total} toplam sorun`,style:'subheader'},
+            ...makePdfTableFromObjects(data.rows,columns,['auto','auto','auto','*','*','*'])];
+        return safeDownloadPdf(createStandardPdfDefinition(content,{pageOrientation:'landscape'}),'Surec_Butunlugu.pdf');
+    }
 
     function exportDataQualityExcel(ctx) {
         const model = buildDataQualityModel((ctx && ctx.rows) || getFilteredData());
@@ -10783,6 +10825,7 @@ ${formatOfficialEiDelta(delta)}`,fontSize:8});
         if (ctx.mode === 'access_control' && typeof window.exportAccessControlExcel==='function') { window.exportAccessControlExcel(); return; }
         if (ctx.mode === 'strategic') { exportStrategicReportExcel(); return; }
         if (ctx.mode === 'assessment_impact' && typeof window.exportAssessmentImpactExcel==='function') { window.exportAssessmentImpactExcel(); return; }
+        if (ctx.mode === 'quality_integrity') return exportVisibleIntegrity('xlsx');
         if (ctx.mode === 'quality') { exportDataQualityExcel(ctx); return; }
         if (ctx.mode === 'validation_readiness' && typeof exportValidationReadinessExcel==='function') { exportValidationReadinessExcel(); return; }
         if (ctx.mode === 'visits') { exportVisitsExcel(ctx); return; }
@@ -11084,6 +11127,7 @@ Mevcut: ${issue.currentValue || 'Boş'}`), fontSize:8},
             if (ctx.mode === 'assessment_impact' && typeof window.exportAssessmentImpactPDF==='function') { window.exportAssessmentImpactPDF(); return; }
             if (ctx.mode === 'manager') { exportManagerPDF(); return; }
             if (ctx.mode === 'kanban') { exportKanbanPDF(); return; }
+            if (ctx.mode === 'quality_integrity') return exportVisibleIntegrity('pdf');
             if (ctx.mode === 'quality') { exportDataQualityPDF(ctx); return; }
             if (ctx.mode === 'validation_readiness' && typeof exportValidationReadinessPDF==='function') { exportValidationReadinessPDF(); return; }
             if (ctx.mode === 'visits') { exportVisitsPDF(ctx); return; }

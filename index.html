@@ -13,7 +13,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.10/pdfmake.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.10/vfs_fonts.js"></script>
-    <link rel="stylesheet" href="css/app.css?v=20261127-v1.0-rc1.4.27">
+    <link rel="stylesheet" href="css/app.css?v=20261128-v1.0-rc1.4.28">
 </head>
 <body>
 
@@ -145,7 +145,7 @@
                 <button onclick="toggleFiltersPanel()" class="btn-outline header-primary-action">🔎 Filtreler</button>
                 <button type="button" id="activeScreenPdfBtn" onclick="exportPDF()" style="background:#dc2626;" title="Aktif ekranı PDF olarak dışa aktar">📄 Ekran PDF</button>
                 <button type="button" id="activeScreenExcelBtn" onclick="exportExcel()" style="background:#059669;" title="Aktif ekranı Excel olarak dışa aktar">📊 Ekran Excel</button>
-                <button type="button" id="appReleaseBadge" class="system-connection-badge ok release-badge" onclick="openSystemHealthModal()" title="Release Candidate sistem kontrolünü aç">RC1.4.27 · v1.0</button>
+                <button type="button" id="appReleaseBadge" class="system-connection-badge ok release-badge" onclick="openSystemHealthModal()" title="Release Candidate sistem kontrolünü aç">RC1.4.28 · v1.0</button>
                 <button type="button" id="systemConnectionBadge" class="system-connection-badge checking" onclick="openSystemHealthModal()" title="Sistem bağlantı ve kayıt durumunu görüntüle">⚪ Kontrol ediliyor</button>
                 <div class="more-actions-wrap">
                     <button class="btn-outline" onclick="toggleMoreActions(event)">⚙️ Diğer <span style="font-size:10px;">▼</span></button>
@@ -1305,6 +1305,10 @@
         </div>
 
         <div id="tab-list" class="tab-content">
+            <div id="capSourceContextNotice" class="compact-help" hidden>
+                Bağlantı ile açılan CAP kaydı
+                <button type="button" class="btn-outline" onclick="render()">Filtreli portföye dön</button>
+            </div>
             <div class="table-wrapper">
                 <table id="capTable">
                     <thead><tr><th style="width: 15%;">PQ & Alan</th><th style="width: 25%;">Genel İlerleme</th><th style="width: auto;">Özet Bilgiler</th><th style="width: 50px; text-align:center;">Detay</th></tr></thead>
@@ -2260,9 +2264,12 @@
                                 <div class="pqdb-link-kpi info"><strong id="pqDbLinkRenumbered">0</strong><span>Numarası değişen</span></div>
                                 <div class="pqdb-link-kpi danger"><strong id="pqDbLinkUnmatched">0</strong><span>Eşleşmeyen</span></div>
                                 <div class="pqdb-link-kpi warn"><strong id="pqDbLinkAmbiguous">0</strong><span>Belirsiz / çoklu ardıl</span></div>
+                                <div class="pqdb-link-kpi warn"><strong id="pqDbLinkIncomplete">0</strong><span>Eksik referans</span></div>
                             </div>
                             <div class="pqdb-panel">
                                 <div class="pqdb-panel-head"><h4>CAP → Kaynak PQ → Aktif PQ</h4><span>Kaynak bağlantı ilk kurulduğunda sabitlenir; aktif PQ sürümü değiştikçe güncel referans yeniden çözülür.</span></div>
+                                <label for="pqDbCapLinkageSearch">Güncel CAP PQ numarası</label>
+                                <input id="pqDbCapLinkageSearch" type="search" oninput="renderPqDbLinkage()">
                                 <div class="pqdb-table-wrap"><table class="pqdb-table pqdb-linkage-table"><thead><tr><th>Alan</th><th>CAP PQ</th><th>Durum</th><th>Kaynak PQ Instance</th><th>Aktif PQ Instance</th><th>PQ Concept</th><th>İlişki</th></tr></thead><tbody id="pqDbLinkageBody"></tbody></table></div>
                             </div>
                         </div>
@@ -2279,7 +2286,11 @@
         </div>
 
         <div id="tab-quality" class="tab-content">
-            <section id="systemIntegrityCenter" class="integrity-shell">
+            <div class="visit-subnav consolidated-subnav" aria-label="Veri kalite görünümü">
+                <button type="button" id="qualityFieldsMode" class="active" aria-pressed="true" onclick="setQualityView('fields')">CAP Kayıt Kalitesi</button>
+                <button type="button" id="qualityIntegrityMode" aria-pressed="false" onclick="setQualityView('integrity')">Süreç Bütünlüğü</button>
+            </div>
+            <section id="systemIntegrityCenter" class="integrity-shell" hidden>
                 <div class="integrity-header">
                     <div>
                         <span class="integrity-eyebrow">Uçtan uca veri zinciri</span>
@@ -2316,7 +2327,7 @@
                 </div>
             </section>
 
-            <div class="dq-shell">
+            <div class="dq-shell" id="dataQualityFieldsPanel">
                 <div class="dq-header">
                     <div>
                         <h3>🧹 CAP / Master Kayıt Kalitesi</h3>
@@ -2326,7 +2337,7 @@
                         <button class="btn-outline" onclick="switchTab('empty-caps')">📭 CAP Eksiklikleri</button>
                         <button class="btn-outline" onclick="switchTab('list')">📋 Tüm PQ ve CAP'ler</button>
                         <button type="button" onclick="exportPDF()" style="background:#dc2626;">📄 Kalite PDF</button>
-                        <button onclick="exportExcel()" style="background:#059669;">📊 Kalite Excel</button>
+                        <button type="button" onclick="exportExcel()" style="background:#059669;">📊 Kalite Excel</button>
                     </div>
                 </div>
                 <div id="dqScope" class="dq-scope">Veri kapsamı hazırlanıyor...</div>
@@ -2620,31 +2631,31 @@
 </div>
 
 
-<script src="js/services/cap-current-source.js?v=20261127-v1.0-rc1.4.27"></script>
-<script src="js/services/visit-outcomes.js?v=20261127-v1.0-rc1.4.27"></script>
-<script src="js/app.js?v=20261127-v1.0-rc1.4.27"></script>
-<script src="js/modules/access-control.js?v=20261127-v1.0-rc1.4.27"></script>
-<script src="js/modules/visit-sync.js?v=20261127-v1.0-rc1.4.27"></script>
-<script src="js/modules/visit-hub.js?v=20261127-v1.0-rc1.4.27"></script>
-<script src="js/modules/state-compliance.js?v=20261127-v1.0-rc1.4.27"></script>
-<script src="js/modules/assessment-events.js?v=20261127-v1.0-rc1.4.27"></script>
-<script src="js/modules/official-ei-management.js?v=20261127-v1.0-rc1.4.27"></script>
-<script src="js/modules/official-ei-automation.js?v=20261127-v1.0-rc1.4.27"></script>
-<script src="js/parsers/pq-docx-parser.js?v=20261127-v1.0-rc1.4.27"></script>
-<script src="js/modules/pq-linkage.js?v=20261127-v1.0-rc1.4.27"></script>
-<script src="js/modules/validation-readiness.js?v=20261127-v1.0-rc1.4.27"></script>
-<script src="js/modules/assessment-impact.js?v=20261127-v1.0-rc1.4.27"></script>
-<script src="js/modules/management-shell.js?v=20261127-v1.0-rc1.4.27"></script>
-<script src="js/modules/drive-documents.js?v=20261127-v1.0-rc1.4.27"></script>
-<script src="js/services/pq-repository.js?v=20261127-v1.0-rc1.4.27"></script>
-<script src="js/modules/pq-library.js?v=20261127-v1.0-rc1.4.27"></script>
-<script src="js/modules/responsibility-registry.js?v=20261127-v1.0-rc1.4.27"></script>
-<script src="js/modules/system-integrity.js?v=20261127-v1.0-rc1.4.27"></script>
-<script src="js/modules/action-center.js?v=20261127-v1.0-rc1.4.27"></script>
-<script src="js/modules/notification-center.js?v=20261127-v1.0-rc1.4.27"></script>
-<script src="js/modules/reporting-center.js?v=20261127-v1.0-rc1.4.27"></script>
-<script src="js/modules/dashboard-overview.js?v=20261127-v1.0-rc1.4.27"></script>
-<script src="js/services/native-docx-writer.js?v=20261127-v1.0-rc1.4.27"></script>
-<script src="js/modules/icao-visit-report.js?v=20261127-v1.0-rc1.4.27"></script>
+<script src="js/services/cap-current-source.js?v=20261128-v1.0-rc1.4.28"></script>
+<script src="js/services/visit-outcomes.js?v=20261128-v1.0-rc1.4.28"></script>
+<script src="js/app.js?v=20261128-v1.0-rc1.4.28"></script>
+<script src="js/modules/access-control.js?v=20261128-v1.0-rc1.4.28"></script>
+<script src="js/modules/visit-sync.js?v=20261128-v1.0-rc1.4.28"></script>
+<script src="js/modules/visit-hub.js?v=20261128-v1.0-rc1.4.28"></script>
+<script src="js/modules/state-compliance.js?v=20261128-v1.0-rc1.4.28"></script>
+<script src="js/modules/assessment-events.js?v=20261128-v1.0-rc1.4.28"></script>
+<script src="js/modules/official-ei-management.js?v=20261128-v1.0-rc1.4.28"></script>
+<script src="js/modules/official-ei-automation.js?v=20261128-v1.0-rc1.4.28"></script>
+<script src="js/parsers/pq-docx-parser.js?v=20261128-v1.0-rc1.4.28"></script>
+<script src="js/modules/pq-linkage.js?v=20261128-v1.0-rc1.4.28"></script>
+<script src="js/modules/validation-readiness.js?v=20261128-v1.0-rc1.4.28"></script>
+<script src="js/modules/assessment-impact.js?v=20261128-v1.0-rc1.4.28"></script>
+<script src="js/modules/management-shell.js?v=20261128-v1.0-rc1.4.28"></script>
+<script src="js/modules/drive-documents.js?v=20261128-v1.0-rc1.4.28"></script>
+<script src="js/services/pq-repository.js?v=20261128-v1.0-rc1.4.28"></script>
+<script src="js/modules/pq-library.js?v=20261128-v1.0-rc1.4.28"></script>
+<script src="js/modules/responsibility-registry.js?v=20261128-v1.0-rc1.4.28"></script>
+<script src="js/modules/system-integrity.js?v=20261128-v1.0-rc1.4.28"></script>
+<script src="js/modules/action-center.js?v=20261128-v1.0-rc1.4.28"></script>
+<script src="js/modules/notification-center.js?v=20261128-v1.0-rc1.4.28"></script>
+<script src="js/modules/reporting-center.js?v=20261128-v1.0-rc1.4.28"></script>
+<script src="js/modules/dashboard-overview.js?v=20261128-v1.0-rc1.4.28"></script>
+<script src="js/services/native-docx-writer.js?v=20261128-v1.0-rc1.4.28"></script>
+<script src="js/modules/icao-visit-report.js?v=20261128-v1.0-rc1.4.28"></script>
 </body>
 </html>

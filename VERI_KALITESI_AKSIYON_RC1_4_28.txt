@@ -1,0 +1,14 @@
+CAP Follow Up RC1.4.28
+28 Kasım 2026
+
+Veri Kalitesi & Bütünlük
+
+• CAP Kayıt Kalitesi görünümü etkin CAP filtrelerini kullanır. Süreç Bütünlüğü görünümü PQ, CAP, validasyon, ziyaret ve EI kayıtları arasındaki ilişkileri denetler. Ekran PDF ve Excel düğmeleri açık görünümün kapsamını kullanır. Süreç Bütünlüğü ekranındaki Bütünlük Raporu düğmesi tüm denetimin JSON dosyasını verir.
+• CAP–PQ bağlantı denetimi güncel alan kaynağını kullanır. Sağlıklı bağlantılar, eşleşmeyen PQ’lar, belirsiz ardıllar ve eksik referanslar aynı kurallarla sayılır. Bağlantı sorunu satırı PQ Veri Tabanındaki ilgili CAP–PQ kaydını açar.
+• Mükerrer adım denetimi, güncel CAP kaynağındaki satırlar portföy için tekilleştirilmeden önce yapılır. Önceki tarihli CAP kaynakları geçmişteki tekrarlar olarak değerlendirilir.
+• Aksiyon & Görev Merkezi, sonuç kaydı eksik her tamamlanmış ICAO ziyareti için bir otomatik takip görevi oluşturur. Aynı bağlantı sorunu validasyon hazırlığını etkilediğinde ortak CAP–PQ görevi kullanılır. Eski görev notları kesin eşleştirme yapılabildiğinde görünür. Aynı adlı ziyaretlerin eski görev notları otomatik dağıtılmaz.
+• Takip ve danışma görevlerinin Kaynak düğmesi ilgili ziyaret ve kaydı açar. Portföy filtresi kaynak PQ’yu gizliyorsa uygulama ilgili PQ’yu ayrı görünümde gösterir. Filtreli portföye dön düğmesi önceki kapsamı açar.
+
+Dağıtım
+
+ZIP içindeki cap_follow_up klasörünün içeriğini mevcut proje klasörüne kopyalayın. Uygulamayı Ctrl+F5 ile açıp RC1.4.28 rozetini kontrol edin. Temsili Firebase verisiyle 289 otomatik test, 51 statik kontrol, süreç bütünlüğü PDF ve Excel dosyaları ve kayıt bağlantıları doğrulandı.

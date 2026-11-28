@@ -1,11 +1,14 @@
-RC1.4.27 — RC1.4.26 sürümüne göre değişen dosyalar
+RC1.4.28 — RC1.4.27 sürümüne göre değişen dosyalar
 
 CHANGED_FILES.txt
 RC_STATIC_QA_REPORT.json
-ZIYARET_RAPOR_KAYNAKLARI_RC1_4_27.txt
+VERI_KALITESI_AKSIYON_RC1_4_28.txt
 app-manifest.json
+css/app.css
 index.html
 js/app.js
-js/modules/icao-visit-report.js
-js/modules/visit-sync.js
-tools/visit-scope-tests.mjs
+js/modules/action-center.js
+js/modules/pq-library.js
+js/modules/system-integrity.js
+js/services/cap-current-source.js
+tools/quality-integrity-tests.mjs

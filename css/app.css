@@ -1004,3 +1004,5 @@
 .visit-hub-context select { width: min(100%, 460px); }
 .visit-hub-context [role="status"] { color: var(--muted); font-size: 12px; }
 .visit-hub-context [role="status"]:empty { display: none; }
+
+#systemIntegrityCenter[hidden], #dataQualityFieldsPanel[hidden] { display: none !important; }
