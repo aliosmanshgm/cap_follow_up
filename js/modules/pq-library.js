@@ -117,6 +117,7 @@
             if(note)note.textContent='PQ veri tabanı yüklenemedi; yerel cache kullanılıyor. '+(err.message||err);
         }
         pqDbLoaded=true;pqDbPqLists=new WeakMap();
+        if(document.getElementById('tab-dashboard')?.classList.contains('active'))window.scheduleDashboardOverview?.();
         refreshCapPqLinkage({persist:false,silent:true});
         const updated=window.enrichPqMasterFromPqLibrary();
         if(updated&&typeof refreshAllFilters==='function'&&typeof render==='function'){

@@ -1,0 +1,40 @@
+CAP Follow Up RC1.4.32
+30 Kasım 2026
+
+İtiraz metinleri ve devlet yanıtı
+
+Ziyaret Yönetimi > ICAO Resmî Ziyareti / ICVM > PQ değerlendirmesindeki İtiraz / yorum referansı ve notu alanı panelin tam genişliğini kullanır. Önceki dar görünümün nedeni, bu textarea'nın diğer metin alanlarındaki genişlik ve editör kapsayıcısına sahip olmamasıydı. Alan en az 240 piksel yüksekliğindedir; metinle büyür, Büyüt / Daralt düğmesiyle daha yüksek çalışma alanı sağlar. Karakter sayacı, kopyalama ve zaman ekleme düğmeleri bulunur. Paragraflar ve uzun metin korunur. Toplu değerlendirme metin alanları da tam genişliktedir.
+
+Devletin değerlendirmeye yanıtı / State Acceptance Reply alanı, taslak/nihai sonuçların yanındaki değerlendirme bölümüne eklenmiştir. Seçenekler Agree (Katılıyorum), Partially agree (Kısmen katılıyorum), Disagree (Katılmıyorum) ve Belirtilmedi'dir. Önceden kaydedilmiş kayıtlar Belirtilmedi olarak açılır; geriye dönük tahmin yapılmaz.
+
+Bu yanıt, devletin ICAO değerlendirmesine karşı görüşüdür. İtiraz / yorum durumu, ICAO taslak PQ sonucu ve ICAO nihai PQ sonucundan bağımsız saklanır. Agree seçimi PQ'yu otomatik Satisfactory yapmaz; Disagree seçimi de bir ICAO nihai sonucunu değiştirmez. Kaydetme ve değişiklik geçmişine dahil edilmiştir. Metin taslağıyla birlikte yerel olarak korunur. Toplu değerlendirmede yalnız alan işaretlenirse uygulanır; diğer PQ bilgileri korunur.
+
+Raporlar
+
+Devlet yanıtı, ziyaretin PDF/Word/Excel raporlarına ve Raporlama Merkezi > Validasyon / Ziyaret Hazırlık Paketi'ne eklenmiştir. İtiraz metinleri PDF ve Word için Excel hücre sınırı nedeniyle kısaltılmaz. Excel'de 32.000 karakteri geçen hücrelerin tam metni Uzun_Metinler sayfasında kaynak sayfa/hücre ve parça sırasıyla saklanır; ana hücrede bu sayfaya yönlendirme bulunur. Böylece uzun not dosya oluşturmayı engellemez ve tam metin yeniden birleştirilebilir.
+
+Bilgi notu PDF'sinden sonra diğer Roboto kullanan PDF raporlarının da aynı oturumda indirilebilmesi için ortak yazı tipi tanımları korunur.
+
+CMAA, güncel PQ seti ve teorik EI değerlendirmesi
+
+Tarihsel CMAA bulgu sayısı ve o tarihin uygulanabilir PQ paydası korunmalıdır. Sonradan bir PQ'nun katalogdan silinmesi, birleştirilmesi veya CAP dosyasında yer almaması, eski ICAO bulgusunun Satisfactory olarak kapatıldığı anlamına gelmez. Yeni setin resmî EI değeri, o sete ait ilgili resmî değerlendirmeye bağlı PQ durum kaynağından hesaplanır. Katalog veya CAP belgesindeki değişiklikler tarihsel resmî kaydı kendiliğinden değiştirmez.
+
+Paylaştığınız ekranda 355 NS PQ ve 322 CAP'lı NS PQ görülüyor. Aradaki 33 PQ mevcut CAP projeksiyonuna katkı sağlamıyor. 720 uygulanabilir PQ / 365 S referansında (365 + 322) / 720 = %95,42'dir. Bu oranı %100'e yükseltmek için tarihsel kayıtları azaltmak doğru bir veri düzeltmesi olmaz. Önce 33 PQ'nun neden eşleşmediği incelenmelidir. Bu 33 PQ'nun tamamının silindiği, yalnız sayılara bakılarak söylenemez.
+
+Dashboard'a CAP kapsamı ve tarihsel bulgular bölümü eklenmiştir. Seçili aşamanın NS sayısı, CAP adımı bulunan PQ sayısı, CAP adımı bulunmayan/eşleşmeyen PQ sayısı ve teorik EI formülü birlikte görünür. Ayrıntı listesinde alan/PQ, boş CAP veya eşleşen adım bulunmaması ve aktif PQ kataloğundaki karşılık gösterilir. Kalıcı kavram kimliğiyle yeniden numaralanan PQ'lar eşleştirilir; ardıl/birleştirilmiş PQ'lar ayrıca belirtilir. Yalnız açık bir Deleted amendment kaydı varsa silinme doğrulanmış olarak yazılır. Katalogda bulunmaması tek başına silinme sayılmaz; katalog yüklenmemişse bu da belirtilir. Bu bilgiler için ek Firebase okuması başlatılmaz.
+
+355/355 PQ nihai ifadesi, 355 PQ'nun sonucunun kesinleştiğini belirtir. Bu sonuç NS de olabilir; 355 bulgunun kapandığını belirtmez. Ekrana bu ayrımın açıklaması eklenmiştir.
+
+Mutabakat sayıları ve eşleşmeyen PQ listesi Dashboard Excel/PDF çıktılarında da yer alır. Hedef tablosu ve Raporlama Merkezi projeksiyonlarında CAP adımı bulunmayan NS sayısı ayrıca gösterilir. Eksik PQ kimlikleri varsa sayı sıfır gösterilmez; hesap eksik kaynak olarak belirtilir.
+
+Kurulum
+
+ZIP içindeki cap_follow_up klasörünün tüm içeriğini mevcut proje klasörüne kopyalayın. assets ve js/modules klasörleri dahil önceki dosyalar birlikte kalmalıdır. Ctrl+F5 ile yeniden açın; RC1.4.32 rozetini kontrol edin. Yeni Firebase kuralı veya veri taşıması gerekmez. Devlet yanıtı mevcut ziyaret/PQ kaydına stateAcceptanceReply alanı olarak eklenir; eski kayıtlar uyumludur.
+
+Doğrulama
+
+22 test dosyasında 351 test başarılıdır. Statik kontrollerde 51 başarılı sonuç, 0 uyarı ve 0 hata alınmıştır. Uzun not, yerel taslak, tekli/toplu kayıt, bağımsız devlet yanıtı, katalog silinme/ardıl/kimlik kontrolü, tarihsel CMAA değişmezliği ve yeni resmî setin payda değişimi sınanmıştır.
+
+Tarayıcıda yaklaşık 50 bin karakterlik notla genişlik, Büyüt / Daralt, karakter sayacı, PQ'lar arasında geçiş, kaydetme/doğrulama ve mobil görünüm kontrol edilmiştir. Ziyaret ve Raporlama Merkezi için toplam altı PDF/DOCX/XLSX, Dashboard için PDF/Excel indirilmiştir. Word XML'inde tam metin, PDF'de metnin sonu ve Excel devam parçalarından özgün metnin eksiksiz yeniden oluşturulması doğrulanmıştır. Aynı oturumda bilgi notu PDF'sinden sonra Dashboard PDF'si de indirilmiştir.
+
+355 NS / 322 CAP'lı / 33 eşleşmeyen örneği temsili veriyle yeniden oluşturulmuş; %50,69 başlangıç, %60,83 adaylar dahil ve %95,42 teorik EI sonuçları tarihsel kaydı değiştirmeden doğrulanmıştır. Testler temsili Firebase/Drive servisleriyle yapılmıştır. Canlı veritabanı ve yayın ortamı değiştirilmemiştir; gerçek 33 PQ'nun nedenleri uygulamada yüklü kaynaklarla incelenmelidir.

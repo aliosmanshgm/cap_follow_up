@@ -16,5 +16,7 @@
     return{raw,code:unchanged?(['S','NS','NA'].includes(previous)?previous:null):raw,phase,unchanged,finalized:!!f};
   }
   function label(value){return ({S:'S',NS:'NS',NA:'N/A',NC:'No Change'})[code(value)]||'Bekliyor';}
-  window.IcaoVisitOutcomes={code,final,resolve,label};
+  function acceptance(value){const key=String(value??'').trim().toLowerCase().replace(/[\s-]+/g,'_');return ['agree','partially_agree','disagree'].includes(key)?key:'';}
+  function acceptanceLabel(value){return ({agree:'Agree (Katılıyorum)',partially_agree:'Partially agree (Kısmen katılıyorum)',disagree:'Disagree (Katılmıyorum)'})[acceptance(value)]||'Belirtilmedi';}
+  window.IcaoVisitOutcomes={code,final,resolve,label,acceptance,acceptanceLabel};
 })();

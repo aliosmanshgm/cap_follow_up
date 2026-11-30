@@ -43,7 +43,7 @@
   }
   async function pdf(doc){
     const loaded=await assets();pdfMake.vfs={...(pdfMake.vfs||{}),...loaded.fonts};
-    pdfMake.fonts={...(pdfMake.fonts||{}),InfoNote:{normal:'P052-Roman.otf',bold:'P052-Bold.otf',italics:'P052-Italic.otf',bolditalics:'P052-BoldItalic.otf'}};
+    pdfMake.fonts={Roboto:{normal:'Roboto-Regular.ttf',bold:'Roboto-Medium.ttf',italics:'Roboto-Italic.ttf',bolditalics:'Roboto-MediumItalic.ttf'},...(pdfMake.fonts||{}),InfoNote:{normal:'P052-Roman.otf',bold:'P052-Bold.otf',italics:'P052-Italic.otf',bolditalics:'P052-BoldItalic.otf'}};
     return window.safeDownloadPdf(pdfDefinition(doc,loaded.logo),doc.fileName||'Bilgi_Notu.pdf');
   }
   function para(text,options={}){
@@ -85,7 +85,25 @@
   }
   async function word(doc,fileName){const bytes=await wordBytes(doc),url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'})),a=document.createElement('a');a.href=url;a.download=fileName;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
   function excelRows(doc){const rows=[['BİLGİ NOTU'],...metadata(doc),['ÖZET'],...summary(doc).map(x=>[x])];for(const [i,s] of sections(doc).entries()){rows.push([`${i+1}. ${s.title}`]);for(const b of s.blocks){if(b.kind==='table')rows.push(b.headers,...b.rows);else rows.push([b.text||'']);}}return rows;}
+  // Excel has a 32,767-character cell limit. Keep the full source in ordered continuation rows.
+  function prepareExcelWorkbook(workbook){
+    let name='Uzun_Metinler',suffix=1;while(workbook.SheetNames.includes(name))name='Uzun_Metinler_'+(++suffix);
+    const rows=[['Kaynak sayfa','Hücre','Parça','Toplam parça','Metin']];
+    for(const sheetName of workbook.SheetNames){
+      const sheet=workbook.Sheets[sheetName];
+      for(const [address,cell] of Object.entries(sheet)){
+        if(address.startsWith('!')||typeof cell?.v!=='string'||cell.v.length<=32000)continue;
+        const chunks=[];let offset=0;
+        while(offset<cell.v.length){let end=Math.min(offset+30000,cell.v.length);if(end<cell.v.length&&/[\uD800-\uDBFF]/.test(cell.v[end-1]))end--;chunks.push(cell.v.slice(offset,end));offset=end;}
+        chunks.forEach((text,i)=>rows.push([sheetName,address,i+1,chunks.length,text]));
+        cell.v=chunks[0]+`\n… [Tam metin: ${name} sayfası · ${sheetName}!${address} · ${chunks.length} parça]`;delete cell.w;
+      }
+    }
+    if(rows.length>1){const sheet=XLSX.utils.aoa_to_sheet(rows);sheet['!cols']=[{wch:28},{wch:12},{wch:10},{wch:12},{wch:100}];XLSX.utils.book_append_sheet(workbook,sheet,name);}
+    return workbook;
+  }
   async function excel(workbook,doc,fileName){
+    prepareExcelWorkbook(workbook);
     const loaded=await assets(),zip=await JSZip.loadAsync(XLSX.write(workbook,{type:'array',bookType:'xlsx'}));
     const N='http://schemas.openxmlformats.org/spreadsheetml/2006/main',R='http://schemas.openxmlformats.org/package/2006/relationships';
     const parse=text=>new DOMParser().parseFromString(text,'application/xml'),serialize=xml=>new XMLSerializer().serializeToString(xml);
@@ -133,5 +151,5 @@
         return {title:'Filtre Bazlı Stratejik Değerlendirme',format:'info-note',info:{recipient,preparedBy:document.getElementById('reportCenterPreparedBy')?.value||'Sivil Havacılık Genel Müdürlüğü',date:formatLongTurkishDate(new Date()),salutation:recipient?`Sayın ${recipient},`:'Sayın Yetkili,',summary:data.note||`${data.scopeLabel} kapsamında CAP ilerlemesi ve ${data.targetLabel} tarihine ilişkin projeksiyonlar sunulmaktadır. Projeksiyonlar başarılı ICAO validasyonu varsayımına dayanır.`},blocks};
     }
 
-  window.InfoNote={preview,metadata,summary,sections,pdfDefinition,pdf,wordBytes,word,excelRows,excel,strategic};
+  window.InfoNote={preview,metadata,summary,sections,pdfDefinition,pdf,wordBytes,word,excelRows,excel,strategic,prepareExcelWorkbook};
 })();

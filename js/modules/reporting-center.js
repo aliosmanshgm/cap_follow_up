@@ -148,8 +148,8 @@
       [label('Alan','Area'),label('Resmî EI','Official EI'),...m.resultStage?[label('Aşama EI','Stage EI'),label('Kapsam notu','Coverage note')]:[],label('CAP PQ','CAP PQ'),label('Tamamlanan PQ','Completed PQ'),label('Geciken adım','Overdue steps')],m.areaRows);
     if(state.includeProjection){
       addTable(label('Validasyon projeksiyonu','Validation projection'),'EI_Projeksiyonu',
-        [label('Alan','Area'),label('Aday PQ','Candidate PQ'),label('Adaylar dahil EI','EI with candidates'),label('CAP’lı NS PQ','NS PQ with CAP'),label('Teorik EI','Theoretical EI')],
-        [m.area,...(state.area==='ALL'?AREAS:[])].map(area=>[area,m.projection?.[area]?.candidateCount,pct(m.projection?.[area]?.candidateEI),m.projection?.[area]?.theoreticalCount,pct(m.projection?.[area]?.theoreticalEI)]));
+        [label('Alan','Area'),label('Aday PQ','Candidate PQ'),label('Adaylar dahil EI','EI with candidates'),label('CAP’lı NS PQ','NS PQ with CAP'),label('CAP adımı olmayan NS PQ','NS PQ without CAP'),label('Teorik EI','Theoretical EI')],
+        [m.area,...(state.area==='ALL'?AREAS:[])].map(area=>[area,m.projection?.[area]?.candidateCount,pct(m.projection?.[area]?.candidateEI),m.projection?.[area]?.theoreticalCount,m.projection?.[area]?.uncoveredCount??'—',pct(m.projection?.[area]?.theoreticalEI)]));
     }
     addTable(label('Validasyon adayları','Validation candidates'),'Validasyon_Adaylari',
       ['PQ',label('Aktif PQ','Active PQ'),label('Alan','Area'),label('Durum','Status'),label('Kanıt / inceleme','Evidence / review'),label('Hedef ziyaret','Target visit'),label('Not','Notes')],
@@ -166,6 +166,9 @@
       if(m.selectedVisit){
         addTable('Ziyaret kapsamındaki PQ’lar','Ziyaret_Kapsami',['PQ','Alan','Durum','PQ kimliği','Rapor kaynağı','Kaynak tarihi'],m.targetPqs.map(p=>[p.pq,p.area,p.statusLabel,p.pqConceptId,p.reportSource,p.sourceReportDate||p.snapshotAt||'—']),[.65,.6,1,1.2,1.7,1.2]);
         addTable('Ziyaret kapsamındaki CAP adımları','Ziyaret_CAP_Adimlari',['PQ','Adım','Eylem','Sorumlu','Hedef','Durum','Kanıt','Rapor kaynağı','Kaynak dosya / tarih'],m.targetSteps.map(s=>[s.pq,s.step,s.action,s.office,s.estDate,s.statusLabel,s.evidenceReference,s.reportSource,[s.sourceFile,s.sourceReportDate].filter(Boolean).join(' · ')]),[.6,.5,2.5,1,1,.8,1.7,1.5,1.7]);
+        const replies=new Map(arr(m.selectedVisit.icaoValidation?.records).filter(r=>r&&!r.isDeleted).map(r=>[String(r.pq),r]));
+        const responseRows=m.targetPqs.filter(p=>replies.has(String(p.pq))).map(p=>{const r=replies.get(String(p.pq));return[p.pq,p.area,window.IcaoVisitOutcomes.acceptanceLabel(r.stateAcceptanceReply),window.IcaoVisitOutcomes.label(r.draftResult),window.IcaoVisitOutcomes.label(r.finalResult),r.objectionStatus||'none',r.objectionDate||'—',String(r.objectionNotes||'')];});
+        if(responseRows.length)addTable('Devlet yanıtları ve itiraz takibi','Devlet_Yanitlari',['PQ','Alan','State Acceptance Reply','Taslak PQ sonucu','Nihai PQ sonucu','İtiraz durumu','İtiraz tarihi','İtiraz / yorum notu'],responseRows,[.6,.5,1.4,1.2,1.2,1,1,3]);
         for(const [title,sheet,items] of [['Ziyaret takipleri','Ziyaret_Takipleri',m.follow],['Ziyaret danışmaları','Ziyaret_Danismalari',m.consultations]]){
           addTable(title,sheet,['PQ','Konu','Sorumlu','Tarih','Durum'],items.map(x=>[x.pq||x.source?.pq,x.title||x.subject||x.topic||x.expectedOutput||x.description||x.source?.targetLabel||x.source?.noteText,x.responsible||x.owner||x.responsibleUnit||x.unit,x.dueDate||x.targetDate||x.followUpDate||x.expectedResponseDate,x.statusLabel||x.status]),[.8,2.75,1.4,1,1]);
         }

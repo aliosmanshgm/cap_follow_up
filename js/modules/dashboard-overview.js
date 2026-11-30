@@ -104,13 +104,33 @@
     }
     if(buildGroupCache)buildGroupCache.set(index,groups);return groups;
   }
-  function projections(current,cap,master,readiness={}){
-    const idx=indexStates(current.data),groups=groupsFor(cap,idx,master),out={};
+  // Catalogue changes describe the current question set; they never rewrite a historical assessment.
+  function catalogContexts(library){
+    const out=new Map();
+    for(const area of AREAS){
+      const key=library?.activeByArea?.[area]?.editionKey,edition=library?.editions?.[key],data=edition?.areas?.[area];
+      if(!data)continue;
+      out.set(area,{editionKey:key,label:`${edition.year||key} · ${edition.revision||'İlk yayın'}`,items:values(data.pqs).filter(r=>r&&!r.isDeleted&&r.active!==false&&!/^deleted$/i.test(str(r.changeType))),amendments:values(data.amendments)});
+    }
+    return out;
+  }
+  function catalogStatus(row,contexts){
+    const context=contexts.get(row.area);if(!context)return{code:'unknown',label:'Aktif alan kataloğu yüklenmedi / seçilmedi',source:''};
+    const cid=concept(row),same=context.items.filter(p=>cid&&concept(p)===cid||str(p.pq)===str(row.pq)&&(!cid||!concept(p)));
+    if(same.length===1)return{code:'active',label:same[0].pq===row.pq?'Aktif katalogda mevcut':`Numarası değişmiş: ${same[0].pq}`,source:context.label};
+    const successors=context.items.filter(p=>cid&&(p.lineage?.parentConceptIds||[]).includes(cid)||(p.lineage?.previousPqs||[]).includes(row.pq)||str(p.previousPq)===str(row.pq));
+    if(successors.length)return{code:successors.length===1?'successor':'ambiguous',label:`Ardıl / birleştirilmiş PQ: ${successors.map(p=>p.pq).join(', ')}`,source:context.label};
+    const removed=context.amendments.some(a=>str(a.oldPq)===str(row.pq)&&(/^deleted$/i.test(str(a.type))||/\bdeleted\b/i.test(str(a.description))));
+    return removed?{code:'deleted',label:'Aktif revizyonda silinmiş (Deleted kaydı)',source:context.label}:{code:'unmatched',label:'Aktif katalogda kesin eşleşme yok; silinmiş olduğu doğrulanmadı',source:context.label};
+  }
+  function projections(current,cap,master,readiness={},contexts=new Map()){
+    const idx=indexStates(current.data),groups=groupsFor(cap,idx,master),out={},recorded=new Set();
+    for(const row of cap.rows){const id=findState(idx,row,master);if(id)recorded.add(id);}
     for(const a of KEYS){
       const m=current.metrics[a],ns=[...idx.rows.entries()].filter(([,r])=>(a==='Overall'||r.area===a)&&r.status==='NS'&&r.applicable!==false);
-      let candidate=0,theoretical=0;
+      let candidate=0,theoretical=0;const uncovered=[];
       for(const [id,row] of ns){
-        const actions=groups.get(id)||[];if(!actions.length)continue;
+        const actions=groups.get(id)||[];if(!actions.length){uncovered.push({pq:row.pq,area:row.area,capStatus:recorded.has(id)?'CAP kaydı var; kullanılabilir adım yok':'Seçili CAP kaynağında eşleşen adım yok',catalog:catalogStatus(row,contexts)});continue;}
         theoretical++;
         const key=safe(concept(row)||`${row.area}__${row.pq}`),stored=readiness[key]||{};
         if(actions.every(window.CapCurrentSource.completed)&&stored.planningStatus!=='hold')candidate++;
@@ -119,7 +139,8 @@
       const identityComplete=m.notSatisfactory!==null&&ns.length===m.notSatisfactory;
       const sourcePresent=cap.sources.some(s=>a==='Overall'||s.area===a)||m.notSatisfactory===0;
       const available=countsKnown&&identityComplete&&sourcePresent;
-      out[a]={candidateCount:candidate,theoreticalCount:theoretical,openCount:theoretical-candidate,
+      out[a]={candidateCount:candidate,theoreticalCount:theoretical,openCount:theoretical-candidate,notSatisfactoryCount:m.notSatisfactory,
+        uncoveredCount:identityComplete?uncovered.length:null,uncovered,coverageComplete:identityComplete,available,
         candidateEI:available?percent(Math.min(m.applicable,m.satisfactory+candidate),m.applicable):null,
         theoreticalEI:available?percent(Math.min(m.applicable,m.satisfactory+theoretical),m.applicable):null,
         reason:!countsKnown?'S/uygulanabilir PQ sayıları eksik veya EI ile uyumsuz':!identityComplete?'PQ düzeyindeki NS durumları eksik':!sourcePresent?'CAP kaynağı yüklenmedi':''};
@@ -278,7 +299,7 @@
       const known=selected.metrics[a].notSatisfactory,hasSource=cap.sources.some(s=>a==='Overall'||s.area===a);
       selectedByArea[a]={findings:known,capSteps:known===0?0:known!==null&&ns.length===known&&hasSource?ns.reduce((n,[id])=>n+(selectedGroups.get(id)?.length||0),0):null};
     }
-    const projection=projections(selected,cap,input.master,input.readiness),referenceProjection=projections(current,cap,input.master,input.readiness);
+    const contexts=catalogContexts(input.library),projection=projections(selected,cap,input.master,input.readiness,contexts),referenceProjection=projections(current,cap,input.master,input.readiness,contexts);
     const model={baseline,current,cmaaEvents,cap,baseByArea,projection,referenceProjection,visits,stages,selectedStage:selected,latestStage,selectedByArea,
       issues:[!chosen?'Nihai CMAA değerlendirmesi bulunamadı.':null,
         chosen&&!baseline.data?.pqStates&&baseline.metrics.Overall.notSatisfactory!==0?'CMAA bulguları ile CAP adımlarını eşleştirmek için bu değerlendirmeye ait Full PQ Status kaydını bağlayın.':null,
@@ -298,17 +319,26 @@
     const events=typeof window.getAssessmentTimelineWithSnapshots==='function'?window.getAssessmentTimelineWithSnapshots():[];
     return{events,officialRecords:window.icaoOfficialEiRecords||{},states:Object.entries(window.icaoStateSnapshots||{}).map(([id,s])=>({id,...s})),
       visits:typeof getVisitRecords==='function'?getVisitRecords():[],capRows:typeof rawData!=='undefined'?rawData:[],master:typeof pqMasterData!=='undefined'?pqMasterData:{},
-      readiness:window.icaoValidationReadiness||{},baselineId,capAsOf,stageId};
+      readiness:window.icaoValidationReadiness||{},library:typeof icaoPqLibrary!=='undefined'?icaoPqLibrary:null,baselineId,capAsOf,stageId};
   }
   let runtimeCache=null;
   function runtimeModel(){
     const refs=[window.icaoStateSnapshots,window.icaoAssessmentEvents,window.icaoEiSnapshots,window.icaoOfficialEiRecords,
       typeof icaoVisits!=='undefined'?icaoVisits:window.icaoVisits,typeof rawData!=='undefined'?rawData:null,
-      typeof pqMasterData!=='undefined'?pqMasterData:null,window.icaoValidationReadiness,baselineId,capAsOf,stageId];
+      typeof pqMasterData!=='undefined'?pqMasterData:null,window.icaoValidationReadiness,typeof icaoPqLibrary!=='undefined'?icaoPqLibrary:null,baselineId,capAsOf,stageId];
     if(runtimeCache&&runtimeCache.refs.every((r,i)=>r===refs[i]))return runtimeCache.model;
     const item={refs,model:build(collect())};runtimeCache=item;
     Promise.resolve().then(()=>{if(runtimeCache===item)runtimeCache=null;});
     return item.model;
+  }
+  function coverageExplanation(model){
+    const p=model.projection.Overall,m=model.selectedStage.metrics.Overall;
+    if(!p.available)return 'CAP kapsamı mutabakatı: '+p.reason+'. Tarihsel CMAA bulguları ve resmî payda katalog değişiklikleriyle otomatik azaltılmaz.';
+    return `${p.notSatisfactoryCount} NS PQ = ${p.theoreticalCount} CAP adımı bulunan + ${p.uncoveredCount} CAP adımı bulunmayan / eşleşmeyen PQ. Teorik EI = (${m.satisfactory} S + ${p.theoreticalCount} başarılı validasyon) / ${m.applicable} uygulanabilir PQ = ${fmt(p.theoreticalEI)}. Katalogdan silinme veya birleştirme, resmî bulgunun kapandığı anlamına gelmez. Yeni PQ setinin paydası ancak ilgili resmî değerlendirmeye bağlı PQ durum kaynağında değişir.`;
+  }
+  function coverageView(model){
+    const p=model.projection.Overall;
+    return `<section class="dash-coverage"><h3>CAP kapsamı ve tarihsel bulgular</h3><p>${esc(coverageExplanation(model))}</p><p class="dash-note">“Nihai PQ sonuçları” sonucu kesinleşen kayıtları sayar; NS sonucu da nihai olabilir. Bu sayı kapanmış bulgu sayısı değildir.</p>${p.uncovered.length?`<details><summary>${count(p.uncoveredCount??p.uncovered.length)} PQ için CAP eşleşme ayrıntısı${p.coverageComplete?'':' · yalnız tanımlanabilen PQ’lar'}</summary><div class="dash-table-wrap"><table class="dash-table" id="dashboardUncoveredTable"><thead><tr><th>Alan</th><th>Aşamadaki PQ</th><th>CAP durumu</th><th>Aktif PQ kataloğu</th></tr></thead><tbody>${p.uncovered.map(r=>`<tr><td>${esc(r.area)}</td><td>${esc(r.pq)}</td><td>${esc(r.capStatus)}</td><td>${esc(r.catalog.label)}<small>${esc(r.catalog.source)}</small></td></tr>`).join('')}</tbody></table></div></details>`:''}</section>`;
   }
   function render(){
     const root=document.getElementById('dashboardOverview');if(!root)return;
@@ -323,7 +353,7 @@
     const selectedCards=[card('Seçili aşama sonrası EI',fmt(selected.metrics.Overall.ei),`${selected.name} · ${note}`,'scenario'),
       card('Nihai PQ sonuçları',progress.total?`${progress.finalized}/${progress.total}`:'—',progress.total?`${progress.unchanged||0} No Change · ${progress.draft||0} taslak · ${progress.pending||0} sonuç bekleyen`:'Bu aşamada ziyaret PQ kapsamı bulunmuyor','scenario'),
       card('Validasyon adayları dahil EI',fmt(p.candidateEI),p.candidateEI===null?p.reason:`Seçili aşamaya göre ${p.candidateCount} aday PQ`,'candidate'),
-      card('Tüm açık CAP’ler valide edilirse EI',fmt(p.theoreticalEI),p.theoreticalEI===null?p.reason:`Seçili aşamaya göre ${p.theoreticalCount} CAP’lı NS PQ`,'theoretical')].join('');
+      card('Tüm açık CAP’ler valide edilirse EI',fmt(p.theoreticalEI),p.theoreticalEI===null?p.reason:`Seçili aşamaya göre ${p.theoreticalCount} CAP’lı NS PQ · ${p.uncoveredCount??'—'} PQ için adım yok`,'theoretical')].join('');
     const flow=model.stages.map((s,i)=>`${i?'<span class="dash-stage-arrow" aria-hidden="true">→</span>':''}<button type="button" class="dash-stage-button ${s.stageId===selected.stageId?'selected':''}" data-dashboard-stage="${esc(s.stageId)}" aria-pressed="${s.stageId===selected.stageId}"><b>${esc(s.type||s.name)}</b><span>${esc(s.date||'Tarih yok')} · ${esc(phaseLabel(s))}</span><strong>${fmt(s.metrics.Overall.ei)}</strong>${s.counts?.total?`<small>${s.counts.finalized}/${s.counts.total} PQ nihai</small>`:''}</button>`).join('');
     const areaRows=['Overall',...AREAS].map(a=>{
       const m=selected.metrics[a],b=model.selectedByArea[a],pr=model.projection[a];
@@ -341,6 +371,7 @@
       <div class="dash-controls"><label>CMAA başlangıcı<select id="dashboardCmaaSelect" onchange="setDashboardCmaa(this.value)">${model.cmaaEvents.length?model.cmaaEvents.map(e=>`<option value="${esc(e.id)}" ${e.id===model.baseline.event?.id?'selected':''}>${esc(e.name||'CMAA')} · ${esc(date(e))}</option>`).join(''):'<option value="">CMAA kaydı yok</option>'}</select></label><label>CAP kaynak tarihi<select id="dashboardCapDate" onchange="setDashboardCapDate(this.value)"><option value="">Her alanın en güncel kaynağı</option>${model.cap.dates.map(d=>`<option value="${d}" ${d===capAsOf?'selected':''}>${d} ve öncesi</option>`).join('')}</select></label><span class="dash-cap-contract">CAP Word yalnız CAP ilerlemesini günceller; ziyaret sonucu oluşturmaz.</span></div>
       <section class="dash-reference-section"><h3>CMAA başlangıcı ve kayıtlı resmî referans</h3><p class="dash-note">Bu kartlar aşama seçiminden bağımsızdır.</p><div class="dash-metrics" data-dashboard-reference>${referenceCards}</div></section>
       <section class="dash-stage-section"><h3>Değerlendirme aşamaları</h3><nav class="dash-stage-flow" aria-label="Değerlendirme aşamaları">${flow||'<p>Aşama için değerlendirme / ziyaret kaydı bekleniyor.</p>'}</nav><p class="dash-note">İncelemek istediğiniz aşamayı seçin. Başlangıçta son sonuç bulunan aşama gösterilir; taslak ziyaretler de dahildir.</p><h3 class="dash-selected-heading" aria-live="polite">Seçili aşama: ${esc(selected.name)} · ${esc(phaseLabel(selected))}</h3><div class="dash-metrics" data-dashboard-selected>${selectedCards}</div></section>
+      ${coverageView(model)}
       ${model.issues.length?`<div class="dash-data-note" role="status">${model.issues.map(esc).join('<br>')}</div>`:''}
       <section class="dash-section"><h3>${esc(selected.name)} sonrası alan durumu <span class="dash-stage ${selected.phase}">${esc(phaseLabel(selected))}</span></h3><div class="dash-table-wrap"><table class="dash-table" id="dashboardAreaTable"><thead><tr><th>Alan</th><th>Aşama sonrası EI</th><th>S PQ</th><th>Bulgu / NS PQ</th><th>NS bulgularına CAP adımı</th><th>Adaylar dahil EI</th><th>Teorik EI</th></tr></thead><tbody>${areaRows}</tbody></table></div><p class="dash-note">Bu tablo ve projeksiyonlar seçili aşamanın sonuçlarını kullanır. No Change, ziyaret öncesindeki S/NS/N-A durumunu korur. Overall EI = toplam S / toplam uygulanabilir PQ. Taslak sonuçların hesaba katıldığı aşama açıkça etiketlenir.</p></section>
       <section class="dash-section"><div class="dash-section-heading"><div><h3>ICAO resmî ziyaretleri ve aşama değişimleri</h3><p>Her ziyaret tek satırdır. PQ bazında nihai sonuç taslağın önüne geçer; tüm kapsam PQ’ları nihai olduğunda ziyaret nihai görünür.</p></div><button type="button" class="btn-outline" onclick="switchTab('icao-visit-validation')">Ziyaret sonuçları</button></div><div class="dash-table-wrap"><table class="dash-table dash-visit-table" id="dashboardVisitTable"><thead><tr><th>Ziyaret / sonuç aşaması</th>${['Overall',...AREAS].map(a=>`<th>${a}</th>`).join('')}</tr></thead><tbody>${visitRows||'<tr><td colspan="10">Değerlendirme / ziyaret kaydı bekleniyor.</td></tr>'}</tbody></table></div><p class="dash-note">Aşamalar tarih sırasıyla gösterilir; her ziyaret önceki kesinleşmiş durumu temel alır. Kapsam dışı alanlar önceki durumunu korur ve Valide edilmedi olarak gösterilir. Kayıtlı resmî EI referansı, ziyaret PQ sonuçlarından hesaplanan taslak/nihai EI’den ayrı korunur.</p></section>
@@ -367,24 +398,25 @@
       'Aşama NS CAP Adımı':model.selectedByArea[a].capSteps,'CMAA EI (%)':model.baseline.metrics[a].ei,'CMAA Bulgu (NS PQ)':model.baseByArea[a].findings,
       'CMAA Bulgularına Bağlı CAP Adımı':model.baseByArea[a].capSteps,'Güncel Resmî EI (%)':model.current.metrics[a].ei,
       'Validasyon Adayları Dahil EI (%)':model.projection[a].candidateEI,'Aday PQ':model.projection[a].candidateCount,
-      'Tüm CAP Başarılı Teorik EI (%)':model.projection[a].theoreticalEI,'CAP Bulunan NS PQ':model.projection[a].theoreticalCount}));
+      'Tüm CAP Başarılı Teorik EI (%)':model.projection[a].theoreticalEI,'CAP Bulunan NS PQ':model.projection[a].theoreticalCount,'CAP Adımı Olmayan NS PQ':model.projection[a].uncoveredCount}));
     const visits=model.stages.flatMap(v=>['Overall',...AREAS].map(a=>({'Ziyaret':v.name,'Tarih':v.date,'Aşama':phaseLabel(v),
       'Alan':a,'EI (%)':v.metrics[a].ei,'S PQ':v.metrics[a].satisfactory,'NS PQ':v.metrics[a].notSatisfactory,
       'Değişim (puan)':v.cells?.[a]?.delta??null,'Alan Durumu':v.cells?.[a]?.inScope===false?'Valide edilmedi':'Kapsamda',
       'Nihai PQ':v.counts?.finalized??0,'Kapsam PQ':v.counts?.total??0,'No Change':v.counts?.unchanged??0,
       'Kaynak':v.source||'CMAA başlangıcı','PQ Seti Değişti':v.versionChanged?'Evet':'Hayır'})));
-    return{areas,visits};
+    const uncovered=model.projection.Overall.uncovered.map(r=>({'Alan':r.area,'Aşamadaki PQ':r.pq,'CAP Durumu':r.capStatus,'Katalog Durumu':r.catalog.label,'Katalog Sürümü':r.catalog.source}));
+    return{areas,visits,uncovered};
   }
   window.DashboardOverview.exportRows=exportRows;
   window.exportDashboardOverviewExcel=function(){
     const model=build(collect()),data=exportRows(model),wb=XLSX.utils.book_new();
-    for(const [name,rows] of [['Alan_ve_Overall',data.areas],['Ziyaret_Asamalari',data.visits],['CAP_Kaynaklari',model.cap.sources.map(s=>({'Alan':s.area,'CAP Kaynak Tarihi':s.date,'Dosyalar':s.files.join(', ')}))]]){
+    for(const [name,rows] of [['Alan_ve_Overall',data.areas],['Ziyaret_Asamalari',data.visits],['CAP_Eslesmeyen_PQ',data.uncovered],['CAP_Kaynaklari',model.cap.sources.map(s=>({'Alan':s.area,'CAP Kaynak Tarihi':s.date,'Dosyalar':s.files.join(', ')}))]]){
       XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),name);
     }
     XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet([
       {Kural:'Seçili aşama',Açıklama:model.selectedStage.name+' · '+phaseLabel(model.selectedStage)},
       {Kural:'Kayıtlı resmî EI referansı',Açıklama:model.current.name},
-      {Kural:'PQ sonuç önceliği',Açıklama:'Nihai sonuç, yoksa taslak sonuç. No Change önceki aşamanın S/NS/N-A durumunu korur.'},
+      {Kural:'PQ sonuç önceliği',Açıklama:'Nihai sonuç, yoksa taslak sonuç. Nihai sonuç NS olabilir; sonucu kesinleşen PQ sayısı kapanış sayısı değildir. No Change önceki aşamanın S/NS/N-A durumunu korur.'},
       {Kural:'Ziyaret tamamlanması',Açıklama:'Tüm kapsam PQ’larında Satisfactory, Not Satisfactory veya No Change nihai sonucu girildiğinde nihai aşama.'},
       {Kural:'Projeksiyon',Açıklama:'Seçili aşamada halen NS olan PQ’lar; her PQ bir kez. Taslak sonuçlar dahilse aşama etiketinde belirtilir.'},
       {Kural:'CAP kaynağı',Açıklama:capAsOf||'Her alanın en güncel kaynağı'},
@@ -401,6 +433,8 @@
       {text:'CMAA → OSVA → ICVM ve sonraki ziyaretler',bold:true,margin:[0,18,0,8]},
       {table:{headerRows:1,widths:[125,...Array(9).fill('*')],body:visitBody},layout:'lightHorizontalLines'},
       {text:'Resmî ziyaretlerin taslak ve nihai PQ sonuçları seçili aşama istatistiklerine dahildir. No Change önceki durumu korur. Kayıtlı rapor/Full PQ Status referansı ayrı saklanır. Aday ve teorik EI seçili aşamadan hesaplanan senaryolardır. CAP Word resmî ziyaret sonucu oluşturmaz.',fontSize:8,margin:[0,12,0,0]},
+      {text:coverageExplanation(model),fontSize:9,margin:[0,10,0,8]},
+      ...model.projection.Overall.uncovered.map(r=>({text:`${r.area} · PQ ${r.pq} · ${r.capStatus}. ${r.catalog.label}${r.catalog.source?' · '+r.catalog.source:''}`,fontSize:8,margin:[0,3,0,0]})),
       ...model.issues.map(text=>({text,fontSize:8,margin:[0,5,0,0]}))];
     return safeDownloadPdf(createStandardPdfDefinition(content,{pageOrientation:'landscape',pageSize:'A4',defaultStyle:{font:'Roboto',fontSize:8}}),'Dashboard_CMAA_Validasyon_CAP.pdf');
   };

@@ -54,12 +54,13 @@
       if(eiRows.length>6)blocks.push({kind:'heading',text:'EI karşılaştırması',pageBreak:true});
       const height=eiRows.length>6?340:300;blocks.push({kind:'chart',svg:eiChart(eiRows,{width:760,height}),width:760,height,title:'Önceki aşama ve ziyaret sonrası EI'});
     }
-    blocks.push({kind:'heading',text:'Kapsamdaki PQ durumları',pageBreak:true},{kind:'table',key:'pqs',headers:['PQ','Alan','CE','Doğrulama türü','PQ sonucu','İtiraz'],weights:[.8,.6,.7,1.4,2.2,1.4],rows:rows.map(r=>[r.PQ,r.Alan,r.CE||'—',r['Doğrulama Türü']||'—',r['ICAO Nihai PQ Sonucu']?result(r['ICAO Nihai PQ Sonucu']):r['ICAO Taslak PQ Sonucu']?result(r['ICAO Taslak PQ Sonucu']):r['ICAO / ICVM Sonucu']||'—',objection(r)?TEXT[str(r['İtiraz / Yorum Durumu'])]||'İtiraz / yorum':'—'])});
+    blocks.push({kind:'heading',text:'Kapsamdaki PQ durumları',pageBreak:true},{kind:'table',key:'pqs',headers:['PQ','Alan','CE','Doğrulama türü','PQ sonucu','Devlet yanıtı','İtiraz'],weights:[.7,.5,.5,1.1,1.8,1.8,1.2],rows:rows.map(r=>[r.PQ,r.Alan,r.CE||'—',r['Doğrulama Türü']||'—',r['ICAO Nihai PQ Sonucu']?result(r['ICAO Nihai PQ Sonucu']):r['ICAO Taslak PQ Sonucu']?result(r['ICAO Taslak PQ Sonucu']):r['ICAO / ICVM Sonucu']||'—',str(r['Devletin Değerlendirmeye Yanıtı'])||'Belirtilmedi',objection(r)?TEXT[str(r['İtiraz / Yorum Durumu'])]||'İtiraz / yorum':'—'])});
     const objections=rows.filter(objection);
     if(objections.length){blocks.push({kind:'heading',text:`İtiraz edilen PQ’lar (${objections.length})`,pageBreak:true});
       objections.forEach((r,i)=>{
         blocks.push({kind:'heading',level:3,text:`PQ ${r.PQ} — ${r.Alan}`,pageBreak:i>0});
         blocks.push({kind:'table',key:'objectionMeta',headers:[],weights:[1,1.2,1,1],rows:[[`Taslak sonuç: ${result(r['ICAO Taslak PQ Sonucu'])}`,`İtiraz durumu: ${TEXT[str(r['İtiraz / Yorum Durumu'])]||str(r['İtiraz / Yorum Durumu'])||'—'}`,`İtiraz tarihi: ${str(r['İtiraz / Yorum Tarihi'])||'—'}`,`Nihai sonuç: ${result(r['ICAO Nihai PQ Sonucu'])}`]]});
+        blocks.push({kind:'paragraph',text:'Devletin değerlendirmeye yanıtı: '+(str(r['Devletin Değerlendirmeye Yanıtı'])||'Belirtilmedi'),role:'stateAcceptanceReply',pq:str(r.PQ)});
         blocks.push({kind:'paragraph',text:str(r['İtiraz / Yorum Notu'])||'—',role:'objectionNote',pq:str(r.PQ)});
       });
     }
@@ -71,7 +72,7 @@
     }
     if(input.mode==='screen'&&rows.length){blocks.push({kind:'heading',text:'PQ / CAP validasyon sonuçları',pageBreak:true});
       rows.forEach((r,i)=>{blocks.push({kind:'heading',level:3,text:`PQ ${r.PQ} — ${r.Alan}`,pageBreak:i>0});
-        const fields=[['PQ Question (ENG)','PQ Sorusu (ENG)'],['PQ Sorusu (TR)','PQ Sorusu (TR)'],['Finding (ENG)','Bulgu (ENG)'],['Bulgu (TR)','Bulgu (TR)'],['Kanıt','ICAO’ya Sunulan Kanıt / Uygulama Kanıtı'],['ICAO görüşü','ICAO Görüşü / Ziyaret Notu'],['Ek kanıt talebi','Ek Kanıt / Açıklama Talebi'],['İç not','İç Not'],['CAP adımları','CAP Step’leri (Bilgi Amaçlı)']];
+        const fields=[['Devletin değerlendirmeye yanıtı','Devletin Değerlendirmeye Yanıtı'],['PQ Question (ENG)','PQ Sorusu (ENG)'],['PQ Sorusu (TR)','PQ Sorusu (TR)'],['Finding (ENG)','Bulgu (ENG)'],['Bulgu (TR)','Bulgu (TR)'],['Kanıt','ICAO’ya Sunulan Kanıt / Uygulama Kanıtı'],['ICAO görüşü','ICAO Görüşü / Ziyaret Notu'],['Ek kanıt talebi','Ek Kanıt / Açıklama Talebi'],['İç not','İç Not'],['CAP adımları','CAP Step’leri (Bilgi Amaçlı)']];
         for(const [label,key] of fields)if(str(r[key])){blocks.push({kind:'heading',level:4,text:label});blocks.push({kind:'paragraph',text:str(r[key])});}
       });
     }

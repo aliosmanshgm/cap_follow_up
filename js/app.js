@@ -570,7 +570,7 @@ const I18N = {
     // ================================================================
     // STABILIZASYON PAKETI 1
     // ================================================================
-    const APP_RELEASE = Object.freeze({version:'1.0.0-rc1.4.31',label:'v1.0 RC1.4.31',buildDate:'2026-11-28',baseline:'RC1.4.30 + unified planning and information note reports',cacheTag:'20261128-v1.0-rc1.4.31'});
+    const APP_RELEASE = Object.freeze({version:'1.0.0-rc1.4.32',label:'v1.0 RC1.4.32',buildDate:'2026-11-30',baseline:'RC1.4.31 + visit replies and historical CAP reconciliation',cacheTag:'20261130-v1.0-rc1.4.32'});
     const STABILIZATION_VERSION = APP_RELEASE.label;
     window.USOAP_APP_RELEASE = APP_RELEASE;
     const stabilizationState = {
@@ -763,7 +763,7 @@ const I18N = {
         add('word', 'Word okuma motoru', (typeof JSZip !== 'undefined') ? 'ok' : 'error', (typeof JSZip !== 'undefined') ? 'JSZip hazır.' : 'Word ayrıştırma kütüphanesi yüklenemedi.');
         add('charts', 'Grafik motoru', (typeof Chart !== 'undefined') ? 'ok' : 'warn', (typeof Chart !== 'undefined') ? 'Chart.js hazır.' : 'Grafik kütüphanesi yüklenemedi.');
         const assetVersionIssues = getLocalAssetVersionIssues();
-        add('release-build', 'Release / cache bütünlüğü', assetVersionIssues.length ? 'error' : 'ok', assetVersionIssues.length ? `RC1.4.31 cache etiketiyle eşleşmeyen ${assetVersionIssues.length} yerel asset: ${assetVersionIssues.slice(0,6).join(', ')}` : `${APP_RELEASE.label} · build ${APP_RELEASE.buildDate} · bütün yerel assetler ${APP_RELEASE.cacheTag}.`);
+        add('release-build', 'Release / cache bütünlüğü', assetVersionIssues.length ? 'error' : 'ok', assetVersionIssues.length ? `RC1.4.32 cache etiketiyle eşleşmeyen ${assetVersionIssues.length} yerel asset: ${assetVersionIssues.slice(0,6).join(', ')}` : `${APP_RELEASE.label} · build ${APP_RELEASE.buildDate} · bütün yerel assetler ${APP_RELEASE.cacheTag}.`);
         let storageOk=true; try{localStorage.setItem('__usoap_rc_probe','1');localStorage.removeItem('__usoap_rc_probe');}catch(_){storageOk=false;}
         add('browser-storage', 'Tarayıcı yerel depolama', storageOk ? 'ok' : 'warn', storageOk ? 'localStorage kullanılabilir.' : 'localStorage kapalı; çevrimdışı cache ve bazı tercihler kalıcı olmayabilir.');
         const originalDocMode=String(window.PQ_ORIGINAL_DOCUMENT_STORAGE_MODE||'external').toLowerCase();
@@ -4807,12 +4807,12 @@ const I18N = {
         pruneIcaoBulkSelection(visit);if(!icaoBulkSelectedPqs.size)return alert('Toplu değerlendirme için en az bir PQ seçiniz.');
         const status=document.getElementById('icaoBulkStatus');if(status)status.innerHTML=Object.entries(ICAO_VALIDATION_STATUSES).map(([k,v])=>`<option value="${k}">${escapeHtml(v)}</option>`).join('');
         document.querySelectorAll('[data-icao-bulk-field]').forEach(cb=>{cb.checked=false;});
-        const values={icaoBulkStatus:'under_review',icaoBulkResultDate:new Date().toISOString().slice(0,10),icaoBulkDraftResult:'',icaoBulkFinalResult:'',icaoBulkObjectionStatus:'none',icaoBulkObjectionDate:'',icaoBulkResponsibleUnit:'',icaoBulkFollowUpDate:'',icaoBulkObjectionNotes:'',icaoBulkEvidence:'',icaoBulkComment:'',icaoBulkAdditionalRequest:'',icaoBulkNotes:''};
+        const values={icaoBulkStatus:'under_review',icaoBulkResultDate:new Date().toISOString().slice(0,10),icaoBulkDraftResult:'',icaoBulkFinalResult:'',icaoBulkObjectionStatus:'none',icaoBulkStateAcceptanceReply:'',icaoBulkObjectionDate:'',icaoBulkResponsibleUnit:'',icaoBulkFollowUpDate:'',icaoBulkObjectionNotes:'',icaoBulkEvidence:'',icaoBulkComment:'',icaoBulkAdditionalRequest:'',icaoBulkNotes:''};
         Object.entries(values).forEach(([id,v])=>{const e=document.getElementById(id);if(e)e.value=v;});
         syncIcaoBulkFieldState();updateIcaoBulkPreview();const modal=document.getElementById('icaoBulkAssessmentModal');if(modal)modal.style.display='block';
     }
     function closeIcaoBulkAssessmentModal(){const modal=document.getElementById('icaoBulkAssessmentModal');if(modal)modal.style.display='none';}
-    const ICAO_BULK_FIELD_MAP={status:'icaoBulkStatus',resultDate:'icaoBulkResultDate',draftResult:'icaoBulkDraftResult',finalResult:'icaoBulkFinalResult',objectionStatus:'icaoBulkObjectionStatus',objectionDate:'icaoBulkObjectionDate',responsibleUnit:'icaoBulkResponsibleUnit',followUpDate:'icaoBulkFollowUpDate',objectionNotes:'icaoBulkObjectionNotes',evidence:'icaoBulkEvidence',icaoComment:'icaoBulkComment',additionalRequest:'icaoBulkAdditionalRequest',notes:'icaoBulkNotes'};
+    const ICAO_BULK_FIELD_MAP={status:'icaoBulkStatus',resultDate:'icaoBulkResultDate',draftResult:'icaoBulkDraftResult',finalResult:'icaoBulkFinalResult',stateAcceptanceReply:'icaoBulkStateAcceptanceReply',objectionStatus:'icaoBulkObjectionStatus',objectionDate:'icaoBulkObjectionDate',responsibleUnit:'icaoBulkResponsibleUnit',followUpDate:'icaoBulkFollowUpDate',objectionNotes:'icaoBulkObjectionNotes',evidence:'icaoBulkEvidence',icaoComment:'icaoBulkComment',additionalRequest:'icaoBulkAdditionalRequest',notes:'icaoBulkNotes'};
     function collectIcaoBulkPatch(){
         const patch={};document.querySelectorAll('[data-icao-bulk-field]:checked').forEach(cb=>{const field=cb.dataset.icaoBulkField,id=ICAO_BULK_FIELD_MAP[field],el=document.getElementById(id);if(field&&el)patch[field]=String(el.value||'').trim();});return patch;
     }
@@ -4824,7 +4824,7 @@ const I18N = {
         const recordsMap=new Map(getIcaoValidationRecords(visit).map(r=>[String(r.pq||''),r]));
         const overwriteFinal=fields.includes('finalResult')?selected.filter(pq=>{const r=recordsMap.get(pq)||{};return String(r.finalResult||'')&&String(r.finalResult||'')!==String(patch.finalResult||'');}).length:0;
         const existing=selected.filter(pq=>recordsMap.has(pq)).length;
-        const fieldLabels={status:'Çalışma/ziyaret sonucu',resultDate:'Sonuç tarihi',draftResult:'Taslak PQ sonucu',finalResult:'Nihai PQ sonucu',objectionStatus:'İtiraz durumu',objectionDate:'İtiraz tarihi',responsibleUnit:'Sorumlu birim',followUpDate:'Takip tarihi',objectionNotes:'İtiraz notu',evidence:'Kanıt',icaoComment:'ICAO görüşü',additionalRequest:'Ek kanıt talebi',notes:'İç not'};
+        const fieldLabels={stateAcceptanceReply:'Devletin değerlendirmeye yanıtı',status:'Çalışma/ziyaret sonucu',resultDate:'Sonuç tarihi',draftResult:'Taslak PQ sonucu',finalResult:'Nihai PQ sonucu',objectionStatus:'İtiraz durumu',objectionDate:'İtiraz tarihi',responsibleUnit:'Sorumlu birim',followUpDate:'Takip tarihi',objectionNotes:'İtiraz notu',evidence:'Kanıt',icaoComment:'ICAO görüşü',additionalRequest:'Ek kanıt talebi',notes:'İç not'};
         const confirmText=`${selected.length} PQ toplu değerlendirilecek.\n${existing} PQ'da mevcut ziyaret kaydı var.\nUygulanacak alanlar: ${fields.map(f=>fieldLabels[f]||f).join(', ')}.${overwriteFinal?`\n\nUYARI: ${overwriteFinal} PQ'nun mevcut nihai sonucu değiştirilecek.`:''}\n\nDevam edilsin mi?`;
         if(!confirm(confirmText))return;
         const actor=getCurrentVisitUser(),now=new Date().toISOString(),batchId=db.ref(`icao_visits/${visit.id}/bulkOperations`).push().key;
@@ -4832,13 +4832,13 @@ const I18N = {
         const updates={};
         selected.forEach(pq=>{
             const m=pqMasterData[pq]||{},key=icaoValidationKey(pq),existingRecord={...(recordsMap.get(pq)||{})};delete existingRecord.id;
-            const record={...existingRecord,pq,area:normalizeAreaKey(m.alan),status:existingRecord.status||'not_evaluated',resultDate:existingRecord.resultDate||'',draftResult:existingRecord.draftResult||'',objectionStatus:existingRecord.objectionStatus||'none',objectionDate:existingRecord.objectionDate||'',finalResult:existingRecord.finalResult||'',objectionNotes:existingRecord.objectionNotes||'',evidence:existingRecord.evidence||'',evidenceAutoSnapshot:'',icaoComment:existingRecord.icaoComment||'',additionalRequest:existingRecord.additionalRequest||'',responsibleUnit:existingRecord.responsibleUnit||'',followUpDate:existingRecord.followUpDate||'',notes:existingRecord.notes||'',baselineOfficialClosed:false,isDeleted:false,createdAt:existingRecord.createdAt||now,createdBy:existingRecord.createdBy||actor,updatedAt:now,updatedBy:actor,moduleVersion:'icao-official-visit-validation-v1.4-bulk',lastBulkOperationId:batchId};
-            Object.entries(patch).forEach(([field,value])=>{record[field]=value;});
+            const record={...existingRecord,pq,area:normalizeAreaKey(m.alan),status:existingRecord.status||'not_evaluated',resultDate:existingRecord.resultDate||'',draftResult:existingRecord.draftResult||'',stateAcceptanceReply:window.IcaoVisitOutcomes.acceptance(existingRecord.stateAcceptanceReply),objectionStatus:existingRecord.objectionStatus||'none',objectionDate:existingRecord.objectionDate||'',finalResult:existingRecord.finalResult||'',objectionNotes:existingRecord.objectionNotes||'',evidence:existingRecord.evidence||'',evidenceAutoSnapshot:'',icaoComment:existingRecord.icaoComment||'',additionalRequest:existingRecord.additionalRequest||'',responsibleUnit:existingRecord.responsibleUnit||'',followUpDate:existingRecord.followUpDate||'',notes:existingRecord.notes||'',baselineOfficialClosed:false,isDeleted:false,createdAt:existingRecord.createdAt||now,createdBy:existingRecord.createdBy||actor,updatedAt:now,updatedBy:actor,moduleVersion:'icao-official-visit-validation-v1.5-state-acceptance-bulk',lastBulkOperationId:batchId};
+            Object.entries(patch).forEach(([field,value])=>{record[field]=field==='stateAcceptanceReply'?window.IcaoVisitOutcomes.acceptance(value):value;});
             record.eiEligible=isIcaoWorkingSatisfactory(record);
             updates[`icao_visits/${visit.id}/icaoValidation/records/${key}`]=window.visitFirebaseSafeValue?window.visitFirebaseSafeValue(record):record;
             addVisitAuditToUpdates(updates,visit.id,'icao_validation',pq,existingRecord.createdAt?'update':'create',existingRecord,record,`Toplu ICAO PQ değerlendirmesi · ${selected.length} PQ.`,now,actor,{pq,batchId,bulk:true});
         });
-        updates[`icao_visits/${visit.id}/icaoValidation/updatedAt`]=now;updates[`icao_visits/${visit.id}/icaoValidation/updatedBy`]=actor;updates[`icao_visits/${visit.id}/icaoValidation/moduleVersion`]='icao-official-visit-validation-v1.4-bulk';
+        updates[`icao_visits/${visit.id}/icaoValidation/updatedAt`]=now;updates[`icao_visits/${visit.id}/icaoValidation/updatedBy`]=actor;updates[`icao_visits/${visit.id}/icaoValidation/moduleVersion`]='icao-official-visit-validation-v1.5-state-acceptance-bulk';
         const batch={id:batchId,type:'icao_validation',pqCount:selected.length,pqs:selected,fields,createdAt:now,createdBy:actor,moduleVersion:'bulk-pq-assessment-v1.0'};
         updates[`icao_visits/${visit.id}/bulkOperations/${batchId}`]=window.visitFirebaseSafeValue?window.visitFirebaseSafeValue(batch):batch;
         addVisitAuditToUpdates(updates,visit.id,'bulk_operation',batchId,'create',{}, {batchType:'icao_validation',pqCount:selected.length,fields:fields.join(', ')},`ICAO toplu PQ değerlendirmesi: ${selected.length} PQ.`,now,actor,{batchId,bulk:true,pqCount:selected.length});
@@ -4860,6 +4860,7 @@ const I18N = {
     function updateIcaoVisitKpis(visit){const set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v};if(!visit){['icaoVisitKpiPq','icaoVisitKpiValidated','icaoVisitKpiOpen','icaoVisitKpiEvidence'].forEach(id=>set(id,0));set('icaoVisitKpiEi','+0');return;}const scoped=getIcaoVisitAreaScopedPqs(visit),m=getIcaoOfficialVisitImpactModel(visit,scoped),map=new Map(m.records.map(r=>[String(r.pq),r]));let open=0,evidence=0;m.scopePqs.forEach(p=>{const st=(map.get(String(p.pq))||{}).status||'not_evaluated';if(st==='open')open++;if(st==='additional_evidence'||st==='post_visit')evidence++;});set('icaoVisitKpiPq',m.scopePqs.length);set('icaoVisitKpiValidated',m.validatedNew==null?'-':m.validatedNew);set('icaoVisitKpiOpen',open);set('icaoVisitKpiEvidence',evidence);set('icaoVisitKpiEi',m.validatedNew==null?'-':(m.validatedNew>0?'+':'')+m.validatedNew);}
 
     const ICAO_VALIDATION_TEXTAREA_IDS=['icaoValidationEvidence','icaoValidationComment','icaoValidationAdditionalRequest','icaoValidationObjectionNotes','icaoValidationNotes'];
+    const ICAO_VALIDATION_DRAFT_FIELD_IDS=[...ICAO_VALIDATION_TEXTAREA_IDS,'icaoValidationStateAcceptanceReply'];
     let icaoValidationDraftTimer=null;
     function icaoValidationDraftKey(){
         const pq=(document.getElementById('icaoValidationPq')||{}).value||activeIcaoValidationPq||'';
@@ -4872,7 +4873,7 @@ const I18N = {
         el.className='icvm-draft-info'+(state?' '+state:'');
     }
     function autoSizeIcaoValidationTextarea(el){
-        if(!el)return;el.style.height='auto';el.style.height=Math.min(Math.max(el.scrollHeight,96),360)+'px';
+        if(!el)return;const expanded=el.closest('.icvm-textarea-wrap')?.classList.contains('expanded'),min=el.id==='icaoValidationObjectionNotes'?240:96,max=expanded?Math.max(360,Math.min(window.innerHeight*.65,720)):360;el.style.height='auto';el.style.height=Math.min(Math.max(el.scrollHeight,min),max)+'px';
     }
     function updateIcaoValidationTextCounter(id){
         const el=document.getElementById(id),count=document.getElementById(id+'Count');if(count)count.textContent=`${(el&&el.value?el.value.length:0)} karakter`;
@@ -4882,7 +4883,7 @@ const I18N = {
     }
     function saveIcaoValidationTextDraft(){
         const key=icaoValidationDraftKey();if(!key)return;
-        const values={};ICAO_VALIDATION_TEXTAREA_IDS.forEach(id=>{const el=document.getElementById(id);values[id]=el?el.value:'';});
+        const values={};ICAO_VALIDATION_DRAFT_FIELD_IDS.forEach(id=>{const el=document.getElementById(id);values[id]=el?el.value:'';});
         try{localStorage.setItem(key,JSON.stringify({savedAt:new Date().toISOString(),values}));updateIcaoValidationDraftInfo('Taslak otomatik kaydedildi.','saved');}catch(e){console.warn('ICVM taslak kaydı yapılamadı',e);}
     }
     function handleIcaoValidationTextInput(el){
@@ -4900,7 +4901,7 @@ const I18N = {
         const draft=getIcaoValidationTextDraft();if(!draft||!draft.values)return false;
         const draftTime=Date.parse(draft.savedAt||'')||0,serverTime=Date.parse((record||{}).updatedAt||'')||0;
         if(draftTime<=serverTime)return false;
-        let changed=false;ICAO_VALIDATION_TEXTAREA_IDS.forEach(id=>{const el=document.getElementById(id);if(!el)return;const v=draft.values[id];if(typeof v==='string'&&v!==el.value){el.value=v;changed=true;}});
+        let changed=false;ICAO_VALIDATION_DRAFT_FIELD_IDS.forEach(id=>{const el=document.getElementById(id);if(!el)return;const v=draft.values[id];if(typeof v==='string'&&v!==el.value){el.value=v;changed=true;}});
         if(changed)updateIcaoValidationDraftInfo('Bu PQ için kaydedilmemiş yerel taslak geri yüklendi.','restored');
         return changed;
     }
@@ -4918,7 +4919,7 @@ const I18N = {
             try{if(navigator.clipboard&&navigator.clipboard.writeText)await navigator.clipboard.writeText(el.value);else{el.select();document.execCommand('copy');}showAppRuntimeToast('Metin panoya kopyalandı.','success');}catch(e){showAppRuntimeToast('Metin kopyalanamadı.','error');}return;
         }
         if(action==='expand'){
-            const wrap=el.closest('.icvm-textarea-wrap');if(wrap)wrap.classList.toggle('expanded');autoSizeIcaoValidationTextarea(el);el.focus();return;
+            const wrap=el.closest('.icvm-textarea-wrap');if(wrap){const expanded=wrap.classList.toggle('expanded'),button=wrap.querySelector('[aria-controls]');if(button){button.setAttribute('aria-expanded',String(expanded));button.textContent=expanded?'⛶ Daralt':'⛶ Büyüt';}}autoSizeIcaoValidationTextarea(el);el.focus();return;
         }
         if(action==='clear'){
             if(el.value&&!confirm('Bu metin alanını temizlemek istediğinize emin misiniz?'))return;el.value='';handleIcaoValidationTextInput(el);el.focus();
@@ -4937,7 +4938,7 @@ const I18N = {
         // Eski sürümde otomatik doldurulan değer, kayıtlı otomatik snapshot ile aynıysa artık boş gösterilir.
         // Kullanıcının manuel olarak değiştirdiği kanıt metni korunur.
         if(r.evidenceAutoSnapshot&&normalizeIcaoEvidenceReference(evidenceValue)===normalizeIcaoEvidenceReference(r.evidenceAutoSnapshot)) evidenceValue='';
-        set('icaoValidationStatus',r.status||'not_evaluated');set('icaoValidationResultDate',r.resultDate);set('icaoValidationDraftResult',r.draftResult||'');set('icaoValidationObjectionStatus',r.objectionStatus||'none');set('icaoValidationObjectionDate',r.objectionDate||'');set('icaoValidationFinalResult',r.finalResult||'');set('icaoValidationObjectionNotes',r.objectionNotes||'');set('icaoValidationEvidence',evidenceValue);set('icaoValidationComment',r.icaoComment);set('icaoValidationAdditionalRequest',r.additionalRequest);set('icaoValidationResponsibleUnit',r.responsibleUnit);set('icaoValidationFollowUpDate',r.followUpDate);set('icaoValidationNotes',r.notes);
+        set('icaoValidationStatus',r.status||'not_evaluated');set('icaoValidationResultDate',r.resultDate);set('icaoValidationDraftResult',r.draftResult||'');set('icaoValidationStateAcceptanceReply',window.IcaoVisitOutcomes.acceptance(r.stateAcceptanceReply));set('icaoValidationObjectionStatus',r.objectionStatus||'none');set('icaoValidationObjectionDate',r.objectionDate||'');set('icaoValidationFinalResult',r.finalResult||'');set('icaoValidationObjectionNotes',r.objectionNotes||'');set('icaoValidationEvidence',evidenceValue);set('icaoValidationComment',r.icaoComment);set('icaoValidationAdditionalRequest',r.additionalRequest);set('icaoValidationResponsibleUnit',r.responsibleUnit);set('icaoValidationFollowUpDate',r.followUpDate);set('icaoValidationNotes',r.notes);
         updateIcaoValidationDraftInfo('Metin alanlarındaki değişiklikler tarayıcıda taslak olarak korunur.');restoreIcaoValidationTextDraft(r);refreshIcaoValidationTextareas();
         const evidenceInfo=document.getElementById('icaoValidationEvidenceAutoInfo');if(evidenceInfo)evidenceInfo.textContent='Step bazlı EVIDENCE REFERENCE bilgileri yukarıdaki salt okunur CAP Step bölümünde gösterilir. Bu alan otomatik doldurulmaz.';
         renderActiveIcaoPqTextSummary();
@@ -4960,7 +4961,7 @@ const I18N = {
     }
         function resetIcaoValidationForm(){activeIcaoValidationPq=null;const f=document.getElementById('icaoValidationForm'),e=document.getElementById('icaoValidationEmpty');if(f)f.style.display='none';if(e)e.style.display='block';renderIcaoOfficialVisitPqList();}
     const icaoValidationSaveState={inFlight:false,visitId:'',pq:''};
-    const ICAO_VALIDATION_SAVE_FIELDS=['icaoValidationStatus','icaoValidationResultDate','icaoValidationDraftResult','icaoValidationObjectionStatus','icaoValidationObjectionDate','icaoValidationFinalResult','icaoValidationObjectionNotes','icaoValidationEvidence','icaoValidationComment','icaoValidationAdditionalRequest','icaoValidationResponsibleUnit','icaoValidationFollowUpDate','icaoValidationNotes'];
+    const ICAO_VALIDATION_SAVE_FIELDS=['icaoValidationStatus','icaoValidationResultDate','icaoValidationDraftResult','icaoValidationStateAcceptanceReply','icaoValidationObjectionStatus','icaoValidationObjectionDate','icaoValidationFinalResult','icaoValidationObjectionNotes','icaoValidationEvidence','icaoValidationComment','icaoValidationAdditionalRequest','icaoValidationResponsibleUnit','icaoValidationFollowUpDate','icaoValidationNotes'];
     function readIcaoValidationSaveFields(){return Object.fromEntries(ICAO_VALIDATION_SAVE_FIELDS.map(id=>[id,String(document.getElementById(id)?.value||'')]));}
     function syncIcaoValidationSaveButton(){
         const btn=document.getElementById('icaoValidationSaveButton'),form=document.getElementById('icaoValidationForm');if(!btn)return;
@@ -4979,18 +4980,18 @@ const I18N = {
         if(!visitId||!pq)return alert('Ziyaret ve PQ seçiniz.');
         const visit=icaoVisits[visitId]||{},m=pqMasterData[pq]||{},submitted=readIcaoValidationSaveFields(),signature=JSON.stringify(submitted),draftKey=icaoValidationDraftKey();
         const val=id=>String(submitted[id]||'').trim(),status=val('icaoValidationStatus')||'not_evaluated',actor=getCurrentVisitUser(),now=new Date().toISOString(),key=icaoValidationKey(pq),existing=visit.icaoValidation?.records?.[key]||{};
-        const record={pq,area:normalizeAreaKey(m.alan),status,resultDate:val('icaoValidationResultDate'),draftResult:val('icaoValidationDraftResult'),objectionStatus:val('icaoValidationObjectionStatus')||'none',objectionDate:val('icaoValidationObjectionDate'),finalResult:val('icaoValidationFinalResult'),objectionNotes:val('icaoValidationObjectionNotes'),evidence:val('icaoValidationEvidence'),evidenceAutoSnapshot:'',icaoComment:val('icaoValidationComment'),additionalRequest:val('icaoValidationAdditionalRequest'),responsibleUnit:val('icaoValidationResponsibleUnit'),followUpDate:val('icaoValidationFollowUpDate'),notes:val('icaoValidationNotes'),eiEligible:isIcaoWorkingSatisfactory({finalResult:val('icaoValidationFinalResult'),draftResult:val('icaoValidationDraftResult'),status}),baselineOfficialClosed:false,isDeleted:false,createdAt:existing.createdAt||now,createdBy:existing.createdBy||actor,updatedAt:now,updatedBy:actor,moduleVersion:'icao-official-visit-validation-v1.5-save-lifecycle'};
+        const record={pq,area:normalizeAreaKey(m.alan),status,resultDate:val('icaoValidationResultDate'),draftResult:val('icaoValidationDraftResult'),stateAcceptanceReply:window.IcaoVisitOutcomes.acceptance(val('icaoValidationStateAcceptanceReply')),objectionStatus:val('icaoValidationObjectionStatus')||'none',objectionDate:val('icaoValidationObjectionDate'),finalResult:val('icaoValidationFinalResult'),objectionNotes:val('icaoValidationObjectionNotes'),evidence:val('icaoValidationEvidence'),evidenceAutoSnapshot:'',icaoComment:val('icaoValidationComment'),additionalRequest:val('icaoValidationAdditionalRequest'),responsibleUnit:val('icaoValidationResponsibleUnit'),followUpDate:val('icaoValidationFollowUpDate'),notes:val('icaoValidationNotes'),eiEligible:isIcaoWorkingSatisfactory({finalResult:val('icaoValidationFinalResult'),draftResult:val('icaoValidationDraftResult'),status}),baselineOfficialClosed:false,isDeleted:false,createdAt:existing.createdAt||now,createdBy:existing.createdBy||actor,updatedAt:now,updatedBy:actor,moduleVersion:'icao-official-visit-validation-v1.6-state-acceptance'};
         Object.assign(icaoValidationSaveState,{inFlight:true,visitId,pq});syncIcaoValidationSaveButton();
         try{
             const updates={};updates[`icao_visits/${visitId}/icaoValidation/records/${key}`]=window.visitFirebaseSafeValue?window.visitFirebaseSafeValue(record):record;
-            updates[`icao_visits/${visitId}/icaoValidation/updatedAt`]=now;updates[`icao_visits/${visitId}/icaoValidation/updatedBy`]=actor;updates[`icao_visits/${visitId}/icaoValidation/moduleVersion`]='icao-official-visit-validation-v1.5-save-lifecycle';
+            updates[`icao_visits/${visitId}/icaoValidation/updatedAt`]=now;updates[`icao_visits/${visitId}/icaoValidation/updatedBy`]=actor;updates[`icao_visits/${visitId}/icaoValidation/moduleVersion`]='icao-official-visit-validation-v1.6-state-acceptance';
             addVisitAuditToUpdates(updates,visitId,'icao_validation',pq,existing.createdAt?'update':'create',existing,record,'ICAO PQ sonucu ve itiraz bilgileri kaydedildi.',now,actor,{pq});
             await db.ref().update(updates);
             const verify=await db.ref(`icao_visits/${visitId}/icaoValidation/records/${key}`).once('value');if(!verify.exists())throw new Error('Firebase yazma doğrulaması başarısız.');
             const sameEditor=activeIcaoOfficialVisitId===visitId&&String(activeIcaoValidationPq)===String(pq);
             const unchanged=sameEditor&&JSON.stringify(readIcaoValidationSaveFields())===signature;
             // A slow save must not clear another PQ's draft or overwrite edits made after clicking Save.
-            try{const local=JSON.parse(localStorage.getItem(draftKey)||'null');if(local?.values&&ICAO_VALIDATION_TEXTAREA_IDS.every(id=>local.values[id]===submitted[id]))localStorage.removeItem(draftKey);}catch(_){}
+            try{const local=JSON.parse(localStorage.getItem(draftKey)||'null');if(local?.values&&ICAO_VALIDATION_DRAFT_FIELD_IDS.every(id=>local.values[id]===submitted[id]))localStorage.removeItem(draftKey);}catch(_){}
             if(unchanged){clearTimeout(icaoValidationDraftTimer);icaoValidationDraftTimer=null;updateIcaoValidationDraftInfo('Firebase kaydı doğrulandı.','saved');}
             showAppRuntimeToast(`PQ ${pq} sonucu ve itiraz bilgileri kaydedildi.`,'success');
             renderIcaoOfficialVisitModule(true);
@@ -5050,7 +5051,7 @@ const I18N = {
                 'CE':String(p.ce||'').trim(),
                 'Doğrulama Türü':String(p.verificationType||'').trim(),
                 'ICAO / ICVM Sonucu':ICAO_VALIDATION_STATUSES[status]||status,
-                'Sonuç Tarihi':r.resultDate||'','ICAO Taslak PQ Sonucu':r.draftResult||'','İtiraz / Yorum Durumu':r.objectionStatus||'none','İtiraz / Yorum Tarihi':r.objectionDate||'','ICAO Nihai PQ Sonucu':r.finalResult||'','İtiraz / Yorum Notu':fullTextForExcel(r.objectionNotes||''),
+                'Sonuç Tarihi':r.resultDate||'','ICAO Taslak PQ Sonucu':r.draftResult||'','Devletin Değerlendirmeye Yanıtı':window.IcaoVisitOutcomes.acceptanceLabel(r.stateAcceptanceReply),'İtiraz / Yorum Durumu':r.objectionStatus||'none','İtiraz / Yorum Tarihi':r.objectionDate||'','ICAO Nihai PQ Sonucu':r.finalResult||'','İtiraz / Yorum Notu':fullTextForPdf(r.objectionNotes||''),
                 'PQ Sorusu (ENG)':fullTextForExcel(p.question||''),
                 'PQ Sorusu (TR)':fullTextForExcel(p.questionTr||''),
                 'Bulgu (ENG)':fullTextForExcel(p.finding||''),
@@ -6533,7 +6534,7 @@ const I18N = {
     // ZİYARET VE İÇ DENETİM - PAKET 6A: DEĞİŞİKLİK GEÇMİŞİ VE DENETİM İZİ
     const VISIT_AUDIT_ENTITY_LABELS={visit:'Ziyaret üst bilgisi',scope:'Kapsam',general_preparation:'Genel hazırlık',preparation_record:'Hazırlık kaydı',fieldwork:'Saha kaydı',followup:'Takip kaydı',consultation:'Danışma kaydı',icao_validation:'ICAO PQ değerlendirmesi',bulk_operation:'Toplu işlem'};
     const VISIT_AUDIT_ACTION_LABELS={create:'Oluşturuldu',update:'Güncellendi',delete:'Silindi / pasife alındı',restore:'Geri alındı'};
-    const VISIT_AUDIT_FIELD_LABELS={visitName:'Ziyaret adı',areas:'Denetim alanları',units:'Ziyaret edilen birimler',unit:'Birim',location:'Ziyaret yeri',plannedStart:'Planlanan başlangıç',plannedEnd:'Planlanan bitiş',actualStart:'Gerçekleşen başlangıç',actualEnd:'Gerçekleşen bitiş',status:'Durum',participants:'Katılımcılar',counterparts:'Birim muhatapları',objective:'Amaç',methods:'Yöntemler',generalNotes:'Genel not',projectionDate:'Projeksiyon tarihi',pqCount:'PQ sayısı',stepCount:'CAP adımı sayısı',agenda:'Gündem / çalışma planı',generalQuestions:'Genel sorular',generalEvidenceRequests:'Belge / kanıt talepleri',generalAuthorities:'Görüşülecek kişi / makam',generalRisks:'Genel riskler',generalNotesPreparation:'Hazırlık notları',targetType:'Hedef türü',targetLabel:'Hedef',pq:'PQ',step:'Step',questions:'Sorular',evidenceRequests:'Kanıt talepleri',personsAuthorities:'Kişi / makam',verificationPoints:'Doğrulama hususları',preliminaryAssessment:'Ön değerlendirme',risks:'Riskler',notes:'Notlar',noteType:'Not türü',priority:'Öncelik',recordStatus:'Kayıt durumu',evidenceStatus:'Kanıt durumu',noteText:'Not / tespit',evidenceReviewed:'İncelenen kanıt',assessment:'Değerlendirme',followUpRequired:'Takip gerekli',followUpDate:'Takip tarihi',actionOwner:'Aksiyon sorumlusu',expectedOutput:'Beklenen çıktı',consultAuthority:'Danışılacak makam',consultationTopic:'Danışma konusu',owner:'Takip sorumlusu',evidenceReceived:'Alınan bilgi / kanıt',resultNote:'Takip sonucu',closureDecision:'Kapanış kararı',closureDate:'Kapanış tarihi',authority:'Danışılacak makam',responsible:'Süreç sorumlusu',topic:'Danışma konusu',question:'Sorulacak soru',method:'Danışma yöntemi',requestDate:'Talep tarihi',referenceNo:'Yazı / kayıt referansı',expectedResponseDate:'Cevap beklenen tarih',nextActionDate:'Sonraki işlem tarihi',responseDate:'Cevap tarihi',responseText:'Gelen cevap',decision:'Alınan karar',capImpact:'PQ/CAP etkisi',linkedConsultationId:'Bağlı danışma kaydı',linkedFollowUpId:'Bağlı takip kaydı',draftResult:'ICAO taslak PQ sonucu',finalResult:'ICAO nihai PQ sonucu',objectionStatus:'İtiraz durumu',objectionDate:'İtiraz tarihi',objectionNotes:'İtiraz notu',resultDate:'Sonuç tarihi',evidence:'ICAO kanıtı',icaoComment:'ICAO görüşü',additionalRequest:'Ek kanıt talebi',responsibleUnit:'Sorumlu SHGM birimi',batchType:'Toplu işlem türü',pqCount:'PQ sayısı',fields:'Uygulanan alanlar',isDeleted:'Silinmiş kayıt'};
+    const VISIT_AUDIT_FIELD_LABELS={stateAcceptanceReply:'Devletin değerlendirmeye yanıtı',visitName:'Ziyaret adı',areas:'Denetim alanları',units:'Ziyaret edilen birimler',unit:'Birim',location:'Ziyaret yeri',plannedStart:'Planlanan başlangıç',plannedEnd:'Planlanan bitiş',actualStart:'Gerçekleşen başlangıç',actualEnd:'Gerçekleşen bitiş',status:'Durum',participants:'Katılımcılar',counterparts:'Birim muhatapları',objective:'Amaç',methods:'Yöntemler',generalNotes:'Genel not',projectionDate:'Projeksiyon tarihi',pqCount:'PQ sayısı',stepCount:'CAP adımı sayısı',agenda:'Gündem / çalışma planı',generalQuestions:'Genel sorular',generalEvidenceRequests:'Belge / kanıt talepleri',generalAuthorities:'Görüşülecek kişi / makam',generalRisks:'Genel riskler',generalNotesPreparation:'Hazırlık notları',targetType:'Hedef türü',targetLabel:'Hedef',pq:'PQ',step:'Step',questions:'Sorular',evidenceRequests:'Kanıt talepleri',personsAuthorities:'Kişi / makam',verificationPoints:'Doğrulama hususları',preliminaryAssessment:'Ön değerlendirme',risks:'Riskler',notes:'Notlar',noteType:'Not türü',priority:'Öncelik',recordStatus:'Kayıt durumu',evidenceStatus:'Kanıt durumu',noteText:'Not / tespit',evidenceReviewed:'İncelenen kanıt',assessment:'Değerlendirme',followUpRequired:'Takip gerekli',followUpDate:'Takip tarihi',actionOwner:'Aksiyon sorumlusu',expectedOutput:'Beklenen çıktı',consultAuthority:'Danışılacak makam',consultationTopic:'Danışma konusu',owner:'Takip sorumlusu',evidenceReceived:'Alınan bilgi / kanıt',resultNote:'Takip sonucu',closureDecision:'Kapanış kararı',closureDate:'Kapanış tarihi',authority:'Danışılacak makam',responsible:'Süreç sorumlusu',topic:'Danışma konusu',question:'Sorulacak soru',method:'Danışma yöntemi',requestDate:'Talep tarihi',referenceNo:'Yazı / kayıt referansı',expectedResponseDate:'Cevap beklenen tarih',nextActionDate:'Sonraki işlem tarihi',responseDate:'Cevap tarihi',responseText:'Gelen cevap',decision:'Alınan karar',capImpact:'PQ/CAP etkisi',linkedConsultationId:'Bağlı danışma kaydı',linkedFollowUpId:'Bağlı takip kaydı',draftResult:'ICAO taslak PQ sonucu',finalResult:'ICAO nihai PQ sonucu',objectionStatus:'İtiraz durumu',objectionDate:'İtiraz tarihi',objectionNotes:'İtiraz notu',resultDate:'Sonuç tarihi',evidence:'ICAO kanıtı',icaoComment:'ICAO görüşü',additionalRequest:'Ek kanıt talebi',responsibleUnit:'Sorumlu SHGM birimi',batchType:'Toplu işlem türü',pqCount:'PQ sayısı',fields:'Uygulanan alanlar',isDeleted:'Silinmiş kayıt'};
     const VISIT_AUDIT_IGNORED_FIELDS=new Set(['createdAt','createdBy','updatedAt','updatedBy','deletedAt','deletedBy','moduleVersion','snapshotAt','sourceReportDate','targetSnapshot','sourceFile']);
     // Her kayıt türü yalnızca kendi formunda yönetilen alanlarla karşılaştırılır.
     // Böylece ziyaret üst bilgisi güncellenirken scope, fieldwork, followUp,
@@ -8680,8 +8681,8 @@ const I18N = {
         const visit=getLatestDashboardIcaoVisitSummary();
         const result={release:APP_RELEASE.label,verificationTypeSample:null,officialVisit:visit?{name:visit.visit.visitName||visit.visit.icaoVisitType,scope:visit.scopeCount,satisfactory:visit.satisfactory,notSatisfactory:visit.notSatisfactory,followUp:visit.followUp,notEvaluated:visit.notEvaluated,draftEi:visit.impact?visit.impact.newPct:null,newSat:visit.impact?visit.impact.newSat:null,total:visit.impact?visit.impact.total:null}:null,pendingNoticeUsesVisit:!!visit};
         try{const first=Object.keys(pqMasterData||{})[0];if(first)result.verificationTypeSample={pq:first,type:getCommonVerificationType(first)};}catch(_){}
-        result.passed=APP_RELEASE.label.includes('RC1.4.31')&&(!visit||visit.scopeCount>=visit.satisfactory);
-        console.log('RC1.4.31 dashboard öz denetimi:',result);return result;
+        result.passed=APP_RELEASE.label.includes('RC1.4.32')&&(!visit||visit.scopeCount>=visit.satisfactory);
+        console.log('RC1.4.32 dashboard öz denetimi:',result);return result;
     };
 
     window.runSimulator = function() {
@@ -9337,6 +9338,7 @@ const I18N = {
     }
 
     function downloadReportWorkbook(wb, fileName) {
+        window.InfoNote?.prepareExcelWorkbook?.(wb);
         XLSX.writeFile(wb, fileName || 'USOAP_CMA_Raporu.xlsx');
     }
 
