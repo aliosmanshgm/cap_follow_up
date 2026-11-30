@@ -570,7 +570,7 @@ const I18N = {
     // ================================================================
     // STABILIZASYON PAKETI 1
     // ================================================================
-    const APP_RELEASE = Object.freeze({version:'1.0.0-rc1.4.32',label:'v1.0 RC1.4.32',buildDate:'2026-11-30',baseline:'RC1.4.31 + visit replies and historical CAP reconciliation',cacheTag:'20261130-v1.0-rc1.4.32'});
+    const APP_RELEASE = Object.freeze({version:'1.0.0-rc1.4.33',label:'v1.0 RC1.4.33',buildDate:'2026-11-30',baseline:'RC1.4.32 + outcome-aware objection reports',cacheTag:'20261130-v1.0-rc1.4.33'});
     const STABILIZATION_VERSION = APP_RELEASE.label;
     window.USOAP_APP_RELEASE = APP_RELEASE;
     const stabilizationState = {
@@ -763,7 +763,7 @@ const I18N = {
         add('word', 'Word okuma motoru', (typeof JSZip !== 'undefined') ? 'ok' : 'error', (typeof JSZip !== 'undefined') ? 'JSZip hazır.' : 'Word ayrıştırma kütüphanesi yüklenemedi.');
         add('charts', 'Grafik motoru', (typeof Chart !== 'undefined') ? 'ok' : 'warn', (typeof Chart !== 'undefined') ? 'Chart.js hazır.' : 'Grafik kütüphanesi yüklenemedi.');
         const assetVersionIssues = getLocalAssetVersionIssues();
-        add('release-build', 'Release / cache bütünlüğü', assetVersionIssues.length ? 'error' : 'ok', assetVersionIssues.length ? `RC1.4.32 cache etiketiyle eşleşmeyen ${assetVersionIssues.length} yerel asset: ${assetVersionIssues.slice(0,6).join(', ')}` : `${APP_RELEASE.label} · build ${APP_RELEASE.buildDate} · bütün yerel assetler ${APP_RELEASE.cacheTag}.`);
+        add('release-build', 'Release / cache bütünlüğü', assetVersionIssues.length ? 'error' : 'ok', assetVersionIssues.length ? `RC1.4.33 cache etiketiyle eşleşmeyen ${assetVersionIssues.length} yerel asset: ${assetVersionIssues.slice(0,6).join(', ')}` : `${APP_RELEASE.label} · build ${APP_RELEASE.buildDate} · bütün yerel assetler ${APP_RELEASE.cacheTag}.`);
         let storageOk=true; try{localStorage.setItem('__usoap_rc_probe','1');localStorage.removeItem('__usoap_rc_probe');}catch(_){storageOk=false;}
         add('browser-storage', 'Tarayıcı yerel depolama', storageOk ? 'ok' : 'warn', storageOk ? 'localStorage kullanılabilir.' : 'localStorage kapalı; çevrimdışı cache ve bazı tercihler kalıcı olmayabilir.');
         const originalDocMode=String(window.PQ_ORIGINAL_DOCUMENT_STORAGE_MODE||'external').toLowerCase();
@@ -5100,27 +5100,7 @@ const I18N = {
         return Object.entries(ICAO_VALIDATION_STATUSES).map(([key,label])=>({'Durum':label,'PQ Sayısı':counts[key]||0}));
     }
     function exportIcaoOfficialVisitExcel(){
-        const visit=getActiveIcaoOfficialVisitRecord();
-        if(!visit)return alert('Önce ICAO Resmî Ziyareti ekranından bir ziyaret kaydı seçiniz.');
-        const {scope,rows,stepRows}=buildIcaoVisitExportData(visit,false),screenRows=buildIcaoScreenLanguageExportRows(rows),eiRows=buildIcaoOfficialVisitEiExportRows(visit);
-        const wb=createReportWorkbook({title:'ICAO Resmî Ziyareti / ICVM',subject:'Aktif ekran raporu'});
-        addJsonSheet(wb,'Rapor_Baglamı',[
-            {'Başlık':'Aktif ekran','Değer':'ICAO Resmî Ziyareti / ICVM'},
-            {'Başlık':'Ziyaret','Değer':visit.visitName||''},
-            {'Başlık':'Ziyaret türü','Değer':ICAO_VISIT_TYPES[visit.icaoVisitType]||visit.icaoVisitType||'ICAO'},
-            {'Başlık':'Alanlar','Değer':visitArrayValue(visit.areas).join(', ')},
-            {'Başlık':'Planlanan tarih','Değer':formatVisitDateRange(visit.plannedStart,visit.plannedEnd)},
-            {'Başlık':'Denetim alanı filtresi','Değer':icaoOfficialVisitAreaLabel()},
-            {'Başlık':'Ekran araması','Değer':((document.getElementById('icaoVisitSearch')||{}).value||'')},
-            {'Başlık':'Sonuç filtresi','Değer':((document.getElementById('icaoVisitStatusFilter')||{}).selectedOptions||[])[0]?.textContent||'Tüm sonuçlar'},
-            {'Başlık':'Ekranda görünen PQ','Değer':rows.length},
-            {'Başlık':'Rapor kapsamı kaynağı','Değer':visitReportScopeSourceText(scope)},
-            {'Başlık':'PQ metin dili','Değer':getIcaoPqTextLanguage()==='both'?'ENG + TR':getIcaoPqTextLanguage().toUpperCase()}
-        ]);
-        addJsonSheet(wb,'ICVM_EI_Ozeti',eiRows);
-        addJsonSheet(wb,'PQ_CAP_Validasyon',screenRows);
-        addJsonSheet(wb,'CAP_Stepleri_Bilgi',stepRows);
-        downloadReportWorkbook(wb,icaoOfficialVisitExportFileBase(visit)+icaoOfficialVisitAreaFileSuffix()+'_Aktif_Ekran.xlsx');
+        return window.IcaoVisitReport.exportScreenExcel();
     }
     function buildIcaoScreenLanguageExportRows(rows){
         const mode=getIcaoPqTextLanguage();
@@ -5341,33 +5321,7 @@ const I18N = {
         try{return await window.IcaoVisitReport.downloadWord(window.IcaoVisitReport.build(input),icaoOfficialVisitExportFileBase(input.visit)+icaoOfficialVisitAreaFileSuffix()+'_Aktif_Ekran.docx');}catch(e){console.error(e);alert('Word raporu hazırlanamadı: '+(e.message||e));}
     }
     function exportIcaoOfficialVisitDetailedExcel(){
-        const visit=getActiveIcaoOfficialVisitRecord();
-        if(!visit)return alert('Önce ICAO Resmî Ziyareti ekranından bir ziyaret kaydı seçiniz.');
-        const {scope,rows,stepRows}=buildIcaoVisitExportData(visit,true), detailedRows=rows.map(r=>{const x={...r};delete x['Bulgu / PQ Bilgisi'];return x;}), eiRows=buildIcaoOfficialVisitEiExportRows(visit), statusRows=buildIcaoOfficialVisitStatusSummaryRows(visit);
-        const wb=createReportWorkbook({title:'ICAO Resmî Ziyareti / ICVM — Detaylı Rapor',subject:'Denetim alanı kapsamlı detaylı rapor'});
-        addJsonSheet(wb,'Rapor_Baglamı',[
-            {'Başlık':'Rapor türü','Değer':'Detaylı rapor'},
-            {'Başlık':'Ziyaret','Değer':visit.visitName||''},
-            {'Başlık':'Ziyaret türü','Değer':ICAO_VISIT_TYPES[visit.icaoVisitType]||visit.icaoVisitType||'ICAO'},
-            {'Başlık':'Alanlar','Değer':visitArrayValue(visit.areas).join(', ')},
-            {'Başlık':'Planlanan tarih','Değer':formatVisitDateRange(visit.plannedStart,visit.plannedEnd)},
-            {'Başlık':'Denetim alanı filtresi','Değer':icaoOfficialVisitAreaLabel()},
-            {'Başlık':'Rapor kapsamındaki PQ','Değer':rows.length},
-            {'Başlık':'Rapor kapsamı kaynağı','Değer':visitReportScopeSourceText(scope)},
-            {'Başlık':'PQ metin dili','Değer':'ENG + TR (detaylı raporda her iki dil ayrı alanlarda gösterilir)'},
-            {'Başlık':'Not','Değer':'Bu detaylı rapor ekran araması ve sonuç filtresinden bağımsızdır; seçili denetim alanı filtresini esas alır.'}
-        ]);
-        addJsonSheet(wb,'ICVM_EI_Ozeti',eiRows);
-        addJsonSheet(wb,'Durum_Ozeti',statusRows);
-        addJsonSheet(wb,'PQ_CAP_Detay',detailedRows);
-        addJsonSheet(wb,'CAP_Stepleri_Detay',stepRows);
-        addJsonSheet(wb,'Ek_Kanit_Talepleri',rows.filter(r=>String(r['Ek Kanıt / Açıklama Talebi']||'').trim()).map(r=>({
-            'PQ':r['PQ'],'Alan':r['Alan'],'ICAO / ICVM Sonucu':r['ICAO / ICVM Sonucu'],'Ek Kanıt / Açıklama Talebi':r['Ek Kanıt / Açıklama Talebi'],'Sorumlu SHGM Birimi':r['Sorumlu SHGM Birimi'],'Takip Tarihi':r['Takip Tarihi']
-        })));
-        addJsonSheet(wb,'Sunulan_Kanitlar',rows.filter(r=>String(r['ICAO’ya Sunulan Kanıt / Uygulama Kanıtı']||'').trim()).map(r=>({
-            'PQ':r['PQ'],'Alan':r['Alan'],'ICAO / ICVM Sonucu':r['ICAO / ICVM Sonucu'],'ICAO’ya Sunulan Kanıt / Uygulama Kanıtı':r['ICAO’ya Sunulan Kanıt / Uygulama Kanıtı']
-        })));
-        downloadReportWorkbook(wb,icaoOfficialVisitExportFileBase(visit)+icaoOfficialVisitAreaFileSuffix()+'_Detayli.xlsx');
+        return window.IcaoVisitReport.exportDetailedExcel();
     }
 
     function exportIcaoOfficialVisitDetailedPDF(){
@@ -8681,8 +8635,8 @@ const I18N = {
         const visit=getLatestDashboardIcaoVisitSummary();
         const result={release:APP_RELEASE.label,verificationTypeSample:null,officialVisit:visit?{name:visit.visit.visitName||visit.visit.icaoVisitType,scope:visit.scopeCount,satisfactory:visit.satisfactory,notSatisfactory:visit.notSatisfactory,followUp:visit.followUp,notEvaluated:visit.notEvaluated,draftEi:visit.impact?visit.impact.newPct:null,newSat:visit.impact?visit.impact.newSat:null,total:visit.impact?visit.impact.total:null}:null,pendingNoticeUsesVisit:!!visit};
         try{const first=Object.keys(pqMasterData||{})[0];if(first)result.verificationTypeSample={pq:first,type:getCommonVerificationType(first)};}catch(_){}
-        result.passed=APP_RELEASE.label.includes('RC1.4.32')&&(!visit||visit.scopeCount>=visit.satisfactory);
-        console.log('RC1.4.32 dashboard öz denetimi:',result);return result;
+        result.passed=APP_RELEASE.label.includes('RC1.4.33')&&(!visit||visit.scopeCount>=visit.satisfactory);
+        console.log('RC1.4.33 dashboard öz denetimi:',result);return result;
     };
 
     window.runSimulator = function() {

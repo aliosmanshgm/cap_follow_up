@@ -9,15 +9,15 @@
   }
   function paragraph(text,options={}){
     const style=options.style?`<w:pStyle w:val="${options.style}"/>`:'';
-    return `<w:p><w:pPr>${style}${options.pageBreak?'<w:pageBreakBefore/>':''}${options.keep?'<w:keepNext/>':''}${options.align?`<w:jc w:val="${options.align}"/>`:''}<w:widowControl/>${options.compact?'<w:spacing w:before="0" w:after="20"/>':''}</w:pPr>${options.runs||run(text,options)}</w:p>`;
+    return `<w:p><w:pPr>${style}${options.fill?`<w:shd w:fill="${options.fill.replace('#','')}"/>`:''}${options.pageBreak?'<w:pageBreakBefore/>':''}${options.keep?'<w:keepNext/>':''}${options.align?`<w:jc w:val="${options.align}"/>`:''}<w:widowControl/>${options.compact?'<w:spacing w:before="0" w:after="20"/>':''}</w:pPr>${options.runs||run(text,options)}</w:p>`;
   }
   function table(block){
     const weights=block.weights||block.headers.map(()=>1),sum=weights.reduce((a,b)=>a+b,0);let used=0;
     const widths=weights.map((v,i)=>{const n=i===weights.length-1?W-used:Math.round(W*v/sum);used+=n;return n;});
     const rows=[...(block.headers.length?[block.headers]:[]),...block.rows];
     const body=rows.map((row,i)=>`<w:tr><w:trPr>${block.headers.length&&i===0?'<w:tblHeader/>':''}</w:trPr>${row.map((cell,j)=>{
-      const head=block.headers.length&&i===0,fill=head?'E2E8F0':i%2?'F8FAFC':null;
-      return `<w:tc><w:tcPr><w:tcW w:w="${widths[j]}" w:type="dxa"/>${fill?`<w:shd w:fill="${fill}"/>`:''}<w:vAlign w:val="center"/></w:tcPr>${paragraph(cell,{bold:head,compact:true,align:block.key==='ei'?'center':'left'})}</w:tc>`;
+      const head=block.headers.length&&i===0,rowStyle=head?null:block.rowStyles?.[i-(block.headers.length?1:0)],fill=head?'E2E8F0':rowStyle?.fill?.replace('#','')||(i%2?'F8FAFC':null);
+      return `<w:tc><w:tcPr><w:tcW w:w="${widths[j]}" w:type="dxa"/>${fill?`<w:shd w:fill="${fill}"/>`:''}<w:vAlign w:val="center"/></w:tcPr>${paragraph(cell,{bold:head,color:rowStyle?.color?.replace('#',''),compact:true,align:block.key==='ei'?'center':'left'})}</w:tc>`;
     }).join('')}</w:tr>`).join('');
     return `<w:tbl><w:tblPr><w:tblW w:w="${W}" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblBorders><w:top w:val="single" w:sz="4" w:color="CBD5E1"/><w:bottom w:val="single" w:sz="4" w:color="CBD5E1"/><w:insideH w:val="single" w:sz="3" w:color="CBD5E1"/></w:tblBorders><w:tblCellMar><w:top w:w="120" w:type="dxa"/><w:left w:w="140" w:type="dxa"/><w:bottom w:w="120" w:type="dxa"/><w:right w:w="140" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${widths.map(n=>`<w:gridCol w:w="${n}"/>`).join('')}</w:tblGrid>${body}</w:tbl>${paragraph('',{compact:true})}`;
   }
@@ -40,7 +40,7 @@
     const zip=new JSZip(),relations=[['rIdStyles','styles','styles.xml'],['rIdSettings','settings','settings.xml'],['rIdFooter','footer','footer1.xml']];
     let body=paragraph(model.title,{style:'Title'})+paragraph(model.subtitle,{style:'Subtitle'}),imageId=0;
     for(const b of model.blocks){
-      if(b.kind==='heading')body+=paragraph(b.text,{style:b.level===3?'Heading2':b.level===4?'Heading3':'Heading1',pageBreak:b.pageBreak,keep:true});
+      if(b.kind==='heading')body+=paragraph(b.text,{style:b.level===3?'Heading2':b.level===4?'Heading3':'Heading1',pageBreak:b.pageBreak,keep:true,fill:b.fill,color:b.color?.replace('#','')});
       else if(b.kind==='kpis')body+=kpis(b);
       else if(b.kind==='table')body+=table(b);
       else if(b.kind==='paragraph')for(const p of b.text.split(/\n\s*\n/))body+=paragraph(p);

@@ -1,0 +1,202 @@
+{
+  "release": "1.0.0-rc1.4.33",
+  "date": "2026-11-30",
+  "automated": {
+    "suiteCount": 23,
+    "passed": 372,
+    "failed": 0,
+    "suites": [
+      {
+        "suite": "cap-archive-tests.mjs",
+        "exitCode": 0,
+        "passed": 5,
+        "failed": 0,
+        "error": ""
+      },
+      {
+        "suite": "cap-import-session-tests.mjs",
+        "exitCode": 0,
+        "passed": 3,
+        "failed": 0,
+        "error": ""
+      },
+      {
+        "suite": "cap-report-consistency-tests.mjs",
+        "exitCode": 0,
+        "passed": 4,
+        "failed": 0,
+        "error": ""
+      },
+      {
+        "suite": "dashboard-final-precedence-tests.mjs",
+        "exitCode": 0,
+        "passed": 22,
+        "failed": 0,
+        "error": ""
+      },
+      {
+        "suite": "dashboard-tests.mjs",
+        "exitCode": 0,
+        "passed": 39,
+        "failed": 0,
+        "error": ""
+      },
+      {
+        "suite": "drive-session-tests.mjs",
+        "exitCode": 0,
+        "passed": 16,
+        "failed": 0,
+        "error": ""
+      },
+      {
+        "suite": "ei-goals-tests.mjs",
+        "exitCode": 0,
+        "passed": 6,
+        "failed": 0,
+        "error": ""
+      },
+      {
+        "suite": "info-note-tests.mjs",
+        "exitCode": 0,
+        "passed": 4,
+        "failed": 0,
+        "error": ""
+      },
+      {
+        "suite": "initial-period-tests.mjs",
+        "exitCode": 0,
+        "passed": 22,
+        "failed": 0,
+        "error": ""
+      },
+      {
+        "suite": "notification-state-tests.mjs",
+        "exitCode": 0,
+        "passed": 7,
+        "failed": 0,
+        "error": ""
+      },
+      {
+        "suite": "pq-coverage-tests.mjs",
+        "exitCode": 0,
+        "passed": 12,
+        "failed": 0,
+        "error": ""
+      },
+      {
+        "suite": "pq-performance-tests.mjs",
+        "exitCode": 0,
+        "passed": 30,
+        "failed": 0,
+        "error": ""
+      },
+      {
+        "suite": "quality-integrity-tests.mjs",
+        "exitCode": 0,
+        "passed": 6,
+        "failed": 0,
+        "error": ""
+      },
+      {
+        "suite": "rc-domain-tests.mjs",
+        "exitCode": 0,
+        "passed": 16,
+        "failed": 0,
+        "error": ""
+      },
+      {
+        "suite": "snapshot-assessment-tests.mjs",
+        "exitCode": 0,
+        "passed": 35,
+        "failed": 0,
+        "error": ""
+      },
+      {
+        "suite": "startup-draft-ei-tests.mjs",
+        "exitCode": 0,
+        "passed": 21,
+        "failed": 0,
+        "error": ""
+      },
+      {
+        "suite": "state-snapshot-tests.mjs",
+        "exitCode": 0,
+        "passed": 25,
+        "failed": 0,
+        "error": ""
+      },
+      {
+        "suite": "visit-objection-reports-tests.mjs",
+        "exitCode": 0,
+        "passed": 21,
+        "failed": 0,
+        "error": ""
+      },
+      {
+        "suite": "visit-report-tests.mjs",
+        "exitCode": 0,
+        "passed": 14,
+        "failed": 0,
+        "error": ""
+      },
+      {
+        "suite": "visit-review-tests.mjs",
+        "exitCode": 0,
+        "passed": 8,
+        "failed": 0,
+        "error": ""
+      },
+      {
+        "suite": "visit-scope-tests.mjs",
+        "exitCode": 0,
+        "passed": 16,
+        "failed": 0,
+        "error": ""
+      },
+      {
+        "suite": "visit-stage-statistics-tests.mjs",
+        "exitCode": 0,
+        "passed": 35,
+        "failed": 0,
+        "error": ""
+      },
+      {
+        "suite": "visit-workflow-tests.mjs",
+        "exitCode": 0,
+        "passed": 5,
+        "failed": 0,
+        "error": ""
+      }
+    ]
+  },
+  "static": {
+    "passes": 51,
+    "warnings": 0,
+    "failures": 0
+  },
+  "browser": {
+    "resultAwareReplyDisplay": true,
+    "noImplicitObjectionFromStateReply": true,
+    "resolvedObjectionHistoryPreserved": true,
+    "fullAndFocusedReports": true,
+    "areaScopeConsistent": true,
+    "screenSearchDoesNotNarrowDetailedScope": true,
+    "emptyReportsAllFormats": true,
+    "reportDownloads": 12,
+    "existingScreenExcelDownload": true,
+    "sourceRecordsUnchanged": true,
+    "longNoteCharacters": 61848
+  },
+  "documentValidation": {
+    "wordAndExcelXml": true,
+    "fullWordNote": true,
+    "pdfNoteEnding": true,
+    "excelContinuationsReconstructOriginal": true,
+    "excelAmberAndBlueCellFills": true,
+    "continuationColors": true,
+    "wordAmberAndBlueCellFills": true,
+    "wordRenderedByLibreOffice": true,
+    "pdfAndWordVisuallyReviewed": true
+  },
+  "liveDataModified": false
+}

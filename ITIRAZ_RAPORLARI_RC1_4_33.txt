@@ -1,0 +1,47 @@
+CAP Follow Up RC1.4.33
+30 Kasım 2026
+
+PQ sonuçlarına göre rapor gösterimi
+
+ICVM ve diğer ICAO ziyaretlerinin aktif ekran ve detaylı PDF, Word ve Excel raporları aynı gösterim kurallarını kullanır.
+
+- Satisfactory / N/A sonucunda kayıtlı itiraz veya yorum yoksa Devlet yanıtı ve İtiraz alanları Uygulanmaz olur. Bu PQ'lar yanıt/itiraz bekleyen işler gibi gösterilmez.
+- Not Satisfactory sonucunda girilmiş Agree / Partially agree / Disagree yanıtı gösterilir. Yanıt boşsa Yanıt bekleniyor yazılır. İtiraz kaydı bulunmuyorsa İtiraz kaydı yok ifadesi kullanılır.
+- Sonuç henüz bilinmiyorsa yanıt alanında Sonuç bekleniyor yazılır; kayıtlı yanıt varsa korunur.
+- No Change, önceki S/NS/N/A durumu biliniyorsa bu durumla birlikte gösterilir. Önceki durum bilinmiyorsa açıkça belirtilir.
+- İtiraz kaydı varken daha sonra Satisfactory veya N/A sonucu bulunan PQ'ların geçmişi korunur. Tabloda İtiraz geçmişi yazılır. Geçmiş yanıt boşsa Geçmiş yanıt kaydı yok denir; yeni bir yanıt bekleniyormuş gibi gösterilmez.
+
+Bu kurallar yalnız rapor görünümünü düzenler. Kaydedilmiş devlet yanıtı, itiraz metni, ICAO sonucu ve EI verisi değiştirilmez.
+
+Yalnız itiraz kayıtlı PQ raporu
+
+Ziyaret Yönetimi > Sonuç & Rapor > ICAO Resmî Validasyon ekranında, kapsam kaynağı seçiminin altında İtiraz raporu çubuğu bulunur. İtiraz PDF, İtiraz Word ve İtiraz Excel düğmeleri ayrı dosyalar üretir.
+
+Rapora itiraz / yorum durumu, tarihi veya notu bulunan PQ'lar dahil edilir. Yalnız Agree / Partially agree / Disagree seçilmiş olması, kendiliğinden bir itiraz kaydı oluşturmaz. Böylece devlet yanıtı ile fiilen kaydedilmiş itiraz birbirinden ayrılır.
+
+Rapor seçili ziyareti, denetim alanı filtresini ve kaydedilmiş/güncel kapsam kaynağını esas alır. Ekran araması ve çalışma sonucu filtresi itiraz raporunun kapsamını daraltmaz. Sonucu Satisfactory'ye dönmüş, ancak itiraz geçmişi bulunan kayıtlar da gösterilir.
+
+İçerik: İtiraz kayıtlı PQ özeti, alan bazında sayılar/PQ listesi, PQ sonucu, devlet yanıtı, itiraz durumu ve tarihi, taslak/nihai sonuçlar, mevcut PQ sorusu ve bulgu metinleri (ENG/TR), tam itiraz / yorum metni. Genel ziyaret EI grafikleri ve ilgisiz CAP adımları bu rapora eklenmez. İtiraz bulunmuyorsa boş olduğu açıkça belirtilen bir rapor üretilir.
+
+Renklendirme
+
+Sarı: İtiraz / yorum kaydı bulunan ve Satisfactory/N/A sonucu olmayan PQ.
+Mavi: Satisfactory / N/A sonuçlu PQ'nun korunmuş itiraz geçmişi.
+
+Detay raporunun PQ tablosunda ve itirazların başlık/bilgi bloklarında bu ayrım kullanılır. Word'de düzenlenebilir tablo hücreleri renklidir. Excel'de ilgili PQ satırları ve uzun notların devam satırları renklendirilir; Renk_Aciklamasi sayfası eklenir. Renklerin anlamı metinle de açıklandığı için siyah-beyaz çıktıda itiraz geçmişi ayırt edilebilir.
+
+Uzun metinler
+
+İtiraz metinleri PDF ve Word'de kısaltılmaz. Excel hücre sınırını aşan metinler Uzun_Metinler sayfasında sıralı parçalara ayrılır; ana hücrede kaynak/başvuru bilgisi bulunur. Devam parçalarından özgün metnin tamamı yeniden oluşturulabilir.
+
+Kurulum
+
+ZIP içindeki cap_follow_up klasörünün tüm içeriğini mevcut projeye kopyalayın. Ctrl+F5 ile açıp RC1.4.33 rozetini kontrol edin. Yeni Firebase kuralı veya veri taşıması gerekmez. Önceki sürümlerdeki düzenlemeler dahildir.
+
+Doğrulama
+
+23 test dosyasında 372 başarılı test; statik kontrollerde 51 başarılı sonuç, 0 uyarı, 0 hata. Satisfactory/NS/N/A/No Change ayrımı, itiraz geçmişi, yalnız devlet yanıtı girilmiş kayıtlar, boş rapor, mükerrer kayıt önceliği ve kaynak verisinin değişmezliği sınanmıştır.
+
+Tarayıcıda detay, yalnız itiraz, seçili alan ve boş kapsam için toplam 12 PDF/Word/Excel dosyası ile mevcut aktif ekran Excel'i indirilmiştir. 85 PQ / 8 itiraz kaydı içeren temsili ziyarette ekran aramasının rapor kapsamını daraltmadığı, OPS seçiminin yalnız ilgili itirazları aldığı doğrulanmıştır. Word/Excel XML bütünlüğü, uzun metinlerin eksiksizliği, Excel devam parçaları ve gerçek hücre renkleri kontrol edilmiştir. Word dosyaları LibreOffice ile PDF'ye dönüştürülmüş; PDF ve Word tabloları görsel olarak incelenmiştir.
+
+Testler temsili Firebase/Drive servisleriyle yapılmıştır. Canlı veritabanı ve yayın ortamı değiştirilmemiştir.
