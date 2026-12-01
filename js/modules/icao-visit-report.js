@@ -9,7 +9,9 @@
   const fmt=v=>v==null?'—':Number(v).toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2})+'%';
   const result=v=>({satisfactory:'Satisfactory',not_satisfactory:'Not Satisfactory',no_change:'No Change',pending:'Değerlendirmede'})[str(v)]||str(v)||'—';
   const ROW_STYLES={objection:{fill:'#fff3cd',color:'#713f12'},history:{fill:'#e8f0fe',color:'#1e40af'}};
-  const objection=r=>!['','none','yok','—','belirtilmedi','uygulanmaz','itiraz kaydı yok'].includes(str(r['İtiraz / Yorum Durumu']).toLocaleLowerCase('tr-TR'))||!!str(r['İtiraz / Yorum Tarihi'])||!!str(r['İtiraz / Yorum Notu']);
+  const objectionStatuses=new Set(Object.entries(TEXT).filter(([key])=>key!=='none').flatMap(([key,label])=>[key,label.toLocaleLowerCase('tr-TR')]));
+  // The selected workflow status is authoritative. Notes and dates never create an objection.
+  const objection=r=>objectionStatuses.has(str(r['İtiraz / Yorum Durumu']).toLocaleLowerCase('tr-TR'));
   const code=v=>window.IcaoVisitOutcomes?.code(v)||null;
   function effectiveCode(r){
     const raw=code(r['ICAO Nihai PQ Sonucu'])||code(r['ICAO Taslak PQ Sonucu']);

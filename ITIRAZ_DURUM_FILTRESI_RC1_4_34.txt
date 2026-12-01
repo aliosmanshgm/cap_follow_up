@@ -1,0 +1,24 @@
+CAP Follow Up RC1.4.34
+1 Aralık 2026
+
+İtiraz raporlarının kapsamı
+
+İtiraz PDF / Word / Excel raporlarına dahil edilme ölçütü yalnız İtiraz / yorum durumu alanıdır. Yok seçiliyken İtiraz / yorum referansı ve notu alanına metin girilmesi veya itiraz tarihinin dolu olması kaydı itiraz raporuna dahil etmez.
+
+Hazırlanıyor, ICAO'ya iletildi, ICAO değerlendirmesinde, Kabul edildi, Kabul edilmedi ve Geri çekildi durumları rapora dahil edilir. Bu durumlarda itiraz metninin boş olması kaydı dışlamaz. Durum boş veya seçilmemişse not ve tarihten itiraz durumu türetilmez.
+
+Aynı kural detay raporlarının itiraz sayımlarında, alan özetlerinde, itiraz bölümlerinde ve sarı/mavi renklendirmede kullanılır. Yok durumundaki bir kayıt metni nedeniyle itiraz veya itiraz geçmişi gibi işaretlenmez. Seçili ziyaret, alan filtresi ve kapsam kaynağına ilişkin önceki kurallar korunur.
+
+Kaydedilmiş metinler, tarihler ve diğer PQ verileri korunur. Düzeltme rapora dahil edilme kuralını değiştirir. Genel detay Excel dosyasında not veri olarak bulunmaya devam edebilir; itiraz kaydı gibi sayılmaz veya renklendirilmez. Yalnız itiraz raporu Yok durumundaki PQ'yu içermez.
+
+Kurulum
+
+ZIP içindeki cap_follow_up klasörünün tüm içeriğini mevcut proje klasörüne kopyalayın. Ctrl+F5 ile yeniden açıp RC1.4.34 rozetini kontrol edin. Yeni Firebase kuralı veya veri taşıması gerekmez. Önceki sürümlerdeki düzeltmeler dahildir.
+
+Doğrulama
+
+23 test dosyasında 377 başarılı test; statik kontrollerde 51 başarılı sonuç, 0 uyarı ve 0 hata alınmıştır. Altı seçilebilir itiraz durumu, Yok / boş durumlar, not/tarih ile yanlış dahil edilmenin önlenmesi, Satisfactory kayıtta yanlış itiraz geçmişi oluşmaması ve kaynak kayıtlarının korunması sınanmıştır.
+
+Tarayıcıda 85 PQ içeren temsili ziyarette yalnız iki PQ'ya itiraz durumu seçilmiştir. Diğer PQ'lardaki notlar ve tarihler dolu bırakıldığı halde yalnız seçili iki PQ itiraz raporuna dahil edilmiş, itiraz sayısı iki kalmış ve Yok durumundaki satırlar renklendirilmemiştir. Ardından tüm durumlar Yok yapılmış; metin ve tarihler korunurken itiraz raporu boş, itiraz sayısı sıfır olmuştur.
+
+Yalnız itiraz, detay ve boş kapsam için toplam dokuz PDF/Word/Excel dosyası indirilmiştir. PDF ve Word içerikleri, Word XML bütünlüğü, Excel satırları ve gerçek hücre renkleri kontrol edilmiştir. Testler temsili Firebase/Drive servisleriyle yapılmıştır. Canlı veritabanı ve yayın ortamı değiştirilmemiştir.

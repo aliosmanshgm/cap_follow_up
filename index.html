@@ -13,7 +13,7 @@
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.10/pdfmake.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.10/vfs_fonts.js"></script>
-    <link rel="stylesheet" href="css/app.css?v=20261130-v1.0-rc1.4.33">
+    <link rel="stylesheet" href="css/app.css?v=20261201-v1.0-rc1.4.34">
 </head>
 <body>
 
@@ -145,7 +145,7 @@
                 <button onclick="toggleFiltersPanel()" class="btn-outline header-primary-action">🔎 Filtreler</button>
                 <button type="button" id="activeScreenPdfBtn" onclick="exportPDF()" style="background:#dc2626;" title="Aktif ekranı PDF olarak dışa aktar">📄 Ekran PDF</button>
                 <button type="button" id="activeScreenExcelBtn" onclick="exportExcel()" style="background:#059669;" title="Aktif ekranı Excel olarak dışa aktar">📊 Ekran Excel</button>
-                <button type="button" id="appReleaseBadge" class="system-connection-badge ok release-badge" onclick="openSystemHealthModal()" title="Release Candidate sistem kontrolünü aç">RC1.4.33 · v1.0</button>
+                <button type="button" id="appReleaseBadge" class="system-connection-badge ok release-badge" onclick="openSystemHealthModal()" title="Release Candidate sistem kontrolünü aç">RC1.4.34 · v1.0</button>
                 <button type="button" id="systemConnectionBadge" class="system-connection-badge checking" onclick="openSystemHealthModal()" title="Sistem bağlantı ve kayıt durumunu görüntüle">⚪ Kontrol ediliyor</button>
                 <div class="more-actions-wrap">
                     <button class="btn-outline" onclick="toggleMoreActions(event)">⚙️ Diğer <span style="font-size:10px;">▼</span></button>
@@ -1767,7 +1767,7 @@
                     <div><label for="icaoVisitReportSource">Rapor kapsamı kaynağı</label><select id="icaoVisitReportSource"><option value="saved">Kaydedilmiş ziyaret kapsamı</option><option value="current">Güncel kaynakla karşılaştırma</option></select></div>
                     <div><button type="button" class="btn-outline" onclick="openSelectedIcaoVisitScope()">🗂️ Kapsamı Aç</button></div>
                 </div>
-                <div class="icao-objection-report-actions" role="group" aria-label="Yalnız itiraz kayıtlı PQ raporları"><strong>İtiraz raporu</strong><span>İtiraz durumu, tarihi veya notu bulunan PQ’lar</span><button type="button" class="btn-outline" onclick="exportIcaoOfficialVisitObjectionsPDF()">📄 İtiraz PDF</button><button type="button" class="btn-outline" onclick="exportIcaoOfficialVisitObjectionsWord()">📝 İtiraz Word</button><button type="button" class="btn-outline" onclick="exportIcaoOfficialVisitObjectionsExcel()">📊 İtiraz Excel</button></div>
+                <div class="icao-objection-report-actions" role="group" aria-label="Yalnız itiraz kayıtlı PQ raporları"><strong>İtiraz raporu</strong><span>İtiraz / yorum durumu seçilmiş PQ’lar (“Yok” hariç)</span><button type="button" class="btn-outline" onclick="exportIcaoOfficialVisitObjectionsPDF()">📄 İtiraz PDF</button><button type="button" class="btn-outline" onclick="exportIcaoOfficialVisitObjectionsWord()">📝 İtiraz Word</button><button type="button" class="btn-outline" onclick="exportIcaoOfficialVisitObjectionsExcel()">📊 İtiraz Excel</button></div>
                 <div id="icaoOfficialVisitNote" class="visit-sync-note">ICAO resmî ziyaret kaydı seçiniz.</div>
                 <div class="visit-subnav" id="icaoVisitSubnav">
                     <button type="button" class="active" data-icao-mode="validation" onclick="setIcaoVisitWorkspaceMode('validation')">✅ Validasyon Çalışması</button>
@@ -2644,33 +2644,33 @@
 </div>
 
 
-<script src="js/services/cap-current-source.js?v=20261130-v1.0-rc1.4.33"></script>
-<script src="js/services/visit-outcomes.js?v=20261130-v1.0-rc1.4.33"></script>
-<script src="js/app.js?v=20261130-v1.0-rc1.4.33"></script>
-<script src="js/modules/access-control.js?v=20261130-v1.0-rc1.4.33"></script>
-<script src="js/modules/visit-sync.js?v=20261130-v1.0-rc1.4.33"></script>
-<script src="js/modules/visit-hub.js?v=20261130-v1.0-rc1.4.33"></script>
-<script src="js/modules/state-compliance.js?v=20261130-v1.0-rc1.4.33"></script>
-<script src="js/modules/assessment-events.js?v=20261130-v1.0-rc1.4.33"></script>
-<script src="js/modules/official-ei-management.js?v=20261130-v1.0-rc1.4.33"></script>
-<script src="js/modules/official-ei-automation.js?v=20261130-v1.0-rc1.4.33"></script>
-<script src="js/parsers/pq-docx-parser.js?v=20261130-v1.0-rc1.4.33"></script>
-<script src="js/modules/pq-linkage.js?v=20261130-v1.0-rc1.4.33"></script>
-<script src="js/modules/validation-readiness.js?v=20261130-v1.0-rc1.4.33"></script>
-<script src="js/modules/assessment-impact.js?v=20261130-v1.0-rc1.4.33"></script>
-<script src="js/modules/management-shell.js?v=20261130-v1.0-rc1.4.33"></script>
-<script src="js/modules/drive-documents.js?v=20261130-v1.0-rc1.4.33"></script>
-<script src="js/services/pq-repository.js?v=20261130-v1.0-rc1.4.33"></script>
-<script src="js/modules/pq-library.js?v=20261130-v1.0-rc1.4.33"></script>
-<script src="js/modules/responsibility-registry.js?v=20261130-v1.0-rc1.4.33"></script>
-<script src="js/modules/system-integrity.js?v=20261130-v1.0-rc1.4.33"></script>
-<script src="js/modules/action-center.js?v=20261130-v1.0-rc1.4.33"></script>
-<script src="js/modules/notification-center.js?v=20261130-v1.0-rc1.4.33"></script>
-<script src="js/modules/reporting-center.js?v=20261130-v1.0-rc1.4.33"></script>
-<script src="js/modules/dashboard-overview.js?v=20261130-v1.0-rc1.4.33"></script>
-<script src="js/modules/ei-goals.js?v=20261130-v1.0-rc1.4.33"></script>
-<script src="js/services/native-docx-writer.js?v=20261130-v1.0-rc1.4.33"></script>
-<script src="js/modules/info-note.js?v=20261130-v1.0-rc1.4.33"></script>
-<script src="js/modules/icao-visit-report.js?v=20261130-v1.0-rc1.4.33"></script>
+<script src="js/services/cap-current-source.js?v=20261201-v1.0-rc1.4.34"></script>
+<script src="js/services/visit-outcomes.js?v=20261201-v1.0-rc1.4.34"></script>
+<script src="js/app.js?v=20261201-v1.0-rc1.4.34"></script>
+<script src="js/modules/access-control.js?v=20261201-v1.0-rc1.4.34"></script>
+<script src="js/modules/visit-sync.js?v=20261201-v1.0-rc1.4.34"></script>
+<script src="js/modules/visit-hub.js?v=20261201-v1.0-rc1.4.34"></script>
+<script src="js/modules/state-compliance.js?v=20261201-v1.0-rc1.4.34"></script>
+<script src="js/modules/assessment-events.js?v=20261201-v1.0-rc1.4.34"></script>
+<script src="js/modules/official-ei-management.js?v=20261201-v1.0-rc1.4.34"></script>
+<script src="js/modules/official-ei-automation.js?v=20261201-v1.0-rc1.4.34"></script>
+<script src="js/parsers/pq-docx-parser.js?v=20261201-v1.0-rc1.4.34"></script>
+<script src="js/modules/pq-linkage.js?v=20261201-v1.0-rc1.4.34"></script>
+<script src="js/modules/validation-readiness.js?v=20261201-v1.0-rc1.4.34"></script>
+<script src="js/modules/assessment-impact.js?v=20261201-v1.0-rc1.4.34"></script>
+<script src="js/modules/management-shell.js?v=20261201-v1.0-rc1.4.34"></script>
+<script src="js/modules/drive-documents.js?v=20261201-v1.0-rc1.4.34"></script>
+<script src="js/services/pq-repository.js?v=20261201-v1.0-rc1.4.34"></script>
+<script src="js/modules/pq-library.js?v=20261201-v1.0-rc1.4.34"></script>
+<script src="js/modules/responsibility-registry.js?v=20261201-v1.0-rc1.4.34"></script>
+<script src="js/modules/system-integrity.js?v=20261201-v1.0-rc1.4.34"></script>
+<script src="js/modules/action-center.js?v=20261201-v1.0-rc1.4.34"></script>
+<script src="js/modules/notification-center.js?v=20261201-v1.0-rc1.4.34"></script>
+<script src="js/modules/reporting-center.js?v=20261201-v1.0-rc1.4.34"></script>
+<script src="js/modules/dashboard-overview.js?v=20261201-v1.0-rc1.4.34"></script>
+<script src="js/modules/ei-goals.js?v=20261201-v1.0-rc1.4.34"></script>
+<script src="js/services/native-docx-writer.js?v=20261201-v1.0-rc1.4.34"></script>
+<script src="js/modules/info-note.js?v=20261201-v1.0-rc1.4.34"></script>
+<script src="js/modules/icao-visit-report.js?v=20261201-v1.0-rc1.4.34"></script>
 </body>
 </html>

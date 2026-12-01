@@ -1,12 +1,12 @@
 CHANGED_FILES.txt
-ITIRAZ_RAPORLARI_RC1_4_33.txt
-ITIRAZ_RAPOR_QA_RC1_4_33.json
+ITIRAZ_DURUM_FILTRESI_RC1_4_34.txt
+ITIRAZ_DURUM_QA_RC1_4_34.json
 RC_STATIC_QA_REPORT.json
 app-manifest.json
-css/app.css
 index.html
 js/app.js
 js/modules/icao-visit-report.js
-js/services/native-docx-writer.js
+tools/startup-draft-ei-tests.mjs
 tools/visit-objection-reports-tests.mjs
+tools/visit-report-tests.mjs
 tools/visit-review-tests.mjs
